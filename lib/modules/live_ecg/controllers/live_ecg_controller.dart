@@ -12,6 +12,7 @@ import '../../../core/services/ecg/ecg_analysis_service.dart';
 import '../../../core/services/ecg/ecg_data.dart';
 import '../../../core/services/ecg/ecg_engine.dart';
 import '../../../core/services/ecg/lead_placement_checker.dart';
+import '../../../core/services/ecg/report_window.dart';
 import '../../../core/services/pdf_report_service.dart';
 import '../../../core/services/storage_service.dart';
 import '../../../core/widgets/app_confirm_sheet.dart';
@@ -428,12 +429,20 @@ class LiveEcgController extends GetxController {
     // that buffer is full-resolution (500Hz) and gets reset by the next
     // recording, whereas the leadData saved below is down-sampled 10x for
     // charting/storage and would give this algorithm the wrong sample rate.
+    // Same stretch the original measured and printed by default (see
+    // ReportWindow.defaultStart), so the report's values describe the
+    // waveforms it shows.
+    final reportStart = ReportWindow.defaultStart(ecg.rawDataCount);
     final analysis = EcgAnalysisService.analyze(
       filteredData: ecg.filteredData,
       rawDataCount: ecg.rawDataCount,
       leadArrange: EcgData.leadArrange,
       valPerMv: ecg.valPerMv,
+      start: reportStart,
     );
+    final reportData = ecg.rawDataCount >= ReportWindow.length
+        ? ReportWindow.extract(filteredData: ecg.filteredData, start: reportStart, leadArrange: EcgData.leadArrange, testMode: isTestMode)
+        : const <List<double>>[];
 
     return EcgRecordModel(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
@@ -455,6 +464,7 @@ class LiveEcgController extends GetxController {
       qtc: analysis == null ? '' : analysis.qtcMs.toString(),
       qtByQtc: analysis == null ? '' : _formatMeasurement(analysis.qtOverQtc),
       leadPlacementWarnings: leadPlacementWarnings.toList(),
+      reportData: reportData,
     );
   }
 

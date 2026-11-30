@@ -34,6 +34,7 @@ class EcgRecordModel {
     this.qtByQtc = '',
     this.syncStatus = SyncStatus.pending,
     this.leadPlacementWarnings = const [],
+    this.reportData = const [],
   });
 
   final String id;
@@ -78,6 +79,12 @@ class EcgRecordModel {
   /// result.
   final List<LeadPlacementWarning> leadPlacementWarnings;
 
+  /// The full-rate (500Hz), baseline-corrected stretch the PDF report plots,
+  /// per lead in `EcgData.leadName` order — see `ReportWindow`. Empty for
+  /// records saved before this existed (or imported), which fall back to
+  /// [leadData].
+  final List<List<double>> reportData;
+
   SyncStatus syncStatus;
 
   EcgRecordModel copyWith({
@@ -114,6 +121,7 @@ class EcgRecordModel {
       qtByQtc: qtByQtc,
       syncStatus: syncStatus ?? this.syncStatus,
       leadPlacementWarnings: leadPlacementWarnings,
+      reportData: reportData,
     );
   }
 }

@@ -111,14 +111,15 @@ class EcgAnalysisService {
     required int rawDataCount,
     required List<int> leadArrange,
     required double valPerMv,
+    int start = 0,
   }) {
-    if (rawDataCount < _reportDataLength) return null;
+    if (rawDataCount < _reportDataLength || start < 0 || start + _reportDataLength > rawDataCount) return null;
 
     try {
       final ecgDataArray = List.generate(12, (_) => List<double>.filled(_tempMaxEcgSamples, 0.0));
       for (var chi = 0; chi < 12; chi++) {
         final ch = leadArrange[chi];
-        final raw = List<double>.generate(_reportDataLength, (i) => filteredData[i][ch]);
+        final raw = List<double>.generate(_reportDataLength, (i) => filteredData[start + i][ch]);
         final baselineRemoved = BaselineWaveletRemover.remove(raw);
         for (var j = 0; j < _tempMaxEcgSamples; j++) {
           ecgDataArray[chi][j] = baselineRemoved[j + 250] * _scaleFactorForData;

@@ -4,24 +4,37 @@ import 'package:pdf/widgets.dart' as pw;
 import '../../../data/models/ecg_record_model.dart';
 import '../ecg/ecg_data.dart';
 import '../storage_service.dart';
+import 'classic_ecg_grid.dart';
 import 'pdf_report_shared.dart';
 
-/// "Classic" — the pink ECG-paper grid and blue section labels hospitals
-/// already know from the original app's report (`PdfGenerator`'s
-/// `draw4x3Graphs()`/`drawPatientInfo()`), kept visually familiar on
-/// purpose, but with a refreshed header: a proper letterhead, aligned
-/// patient-info fields, real comments text instead of an empty label, the
-/// 8 ECG parameters in a readable 2-column grid, and a clear signature box
-/// — the specific things the client asked to have "managed at our end"
-/// even in the format meant to look like the familiar one.
+/// "Classic" — the original app's report (`PdfGenerator`): the ECG area is
+/// drawn at the same true paper scale (see [ClassicEcgGrid]), under a
+/// refreshed header — letterhead, aligned patient-info fields, comments,
+/// the 8 ECG parameters and a signature box.
 class ClassicReportBuilder {
   ClassicReportBuilder._();
 
   static final _blue = PdfColor.fromHex('#2C3FB0');
   static final _blueFaint = PdfColor.fromHex('#B9C2E8');
 
-  /// A4 landscape (841.89pt) minus 28pt margins each side.
-  static const _contentWidth = 785.89;
+  // Page budget (A4 landscape, 841.89 x 595.28pt). Side margins match the
+  // original's 19pt `report_page_padding`, so the grid is the same 283.6mm
+  // wide; the header is sized so a 4x3 page keeps the original's full
+  // 4 x 40mm grid rows.
+  static const _sideMargin = 19.0;
+  static const _verticalMargin = 9.0;
+  static const _contentWidth = 841.89 - 2 * _sideMargin;
+  static const _contentHeight = 595.28 - 2 * _verticalMargin;
+  static const _gap = 4.0;
+  static const _letterheadHeight = 26.0;
+  static const _ruleGap = 3.0;
+  static const _ruleHeight = 1.5;
+  static const _infoBoxHeight = 58.0;
+  static const _footerHeight = 20.0;
+  // The last 2pt are slack: pw.Page silently drops a child that overflows
+  // by even a rounding error, which is how the footer went missing.
+  static const _gridAvailableHeight =
+      _contentHeight - (_letterheadHeight + _ruleGap + _ruleHeight) - _gap - _infoBoxHeight - _gap - _gap - _footerHeight - 2;
 
   static void addPages(
     pw.Document doc,
@@ -32,84 +45,116 @@ class ClassicReportBuilder {
     pw.MemoryImage? signatureImage,
     pw.MemoryImage? logoImage,
   ) {
-    doc.addPage(
-      pw.MultiPage(
-        pageFormat: PdfPageFormat.a4.landscape,
-        margin: const pw.EdgeInsets.all(28),
-        build: (context) => [
-          for (var i = 0; i < reportTypes.length; i++) ...[
-            if (i > 0) pw.NewPage(),
-            _buildLetterhead(storage, record, logoImage),
-            pw.SizedBox(height: 8),
-            _buildInfoBox(record, signatureImage),
-            ..._buildWarningBanner(record),
-            pw.SizedBox(height: 8),
-            ..._buildReportBody(record, storage, reportTypes[i]),
-            pw.SizedBox(height: 8),
-            _buildFooter(record, storage, reportTypes[i]),
-          ],
-        ],
-      ),
-    );
+    final traces = ReportTraces.fromRecord(record);
+    for (final reportType in reportTypes) {
+      doc.addPage(
+        // One fixed-layout page per report type (not MultiPage): the ECG
+        // grid is drawn at true paper size, so its height is known exactly
+        // and everything else is sized to fit around it.
+        pw.Page(
+          pageFormat: PdfPageFormat.a4.landscape,
+          margin: const pw.EdgeInsets.symmetric(horizontal: _sideMargin, vertical: _verticalMargin),
+          build: (context) => pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              _buildLetterhead(storage, record, logoImage),
+              pw.SizedBox(height: _gap),
+              _buildInfoBox(record, signatureImage),
+              pw.SizedBox(height: _gap),
+              ClassicEcgGrid.build(
+                traces: traces,
+                reportType: reportType,
+                longLead: storage.longLead,
+                width: _contentWidth,
+                availableHeight: _gridAvailableHeight,
+                xMmPerSec: storage.xAxisScale,
+                valPerMv: EcgData.instance.valPerMv,
+              ),
+              pw.SizedBox(height: _gap),
+              _buildFooter(record, storage, reportType),
+            ],
+          ),
+        ),
+      );
+    }
   }
 
   static pw.Widget _buildLetterhead(StorageService storage, EcgRecordModel record, pw.MemoryImage? logoImage) {
     final doctorLine = [storage.doctorName, storage.doctorContactNo, storage.doctorAddress].where((s) => s.isNotEmpty).join('   |   ');
+    final warning = record.leadPlacementWarnings.isEmpty ? null : record.leadPlacementWarnings.first;
     return pw.Column(
       children: [
-        pw.Row(
-          crossAxisAlignment: pw.CrossAxisAlignment.center,
-          children: [
-            if (logoImage != null)
-              pw.Image(logoImage, height: 30)
-            else
-              pw.Text('Dr. Cardio', style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold, color: _blue)),
-            pw.SizedBox(width: 12),
-            pw.Expanded(
-              child: pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
+        pw.SizedBox(
+          height: _letterheadHeight,
+          child: pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.center,
+            children: [
+              if (logoImage != null)
+                pw.Image(logoImage, height: 24)
+              else
+                pw.Text('Dr. Cardio', style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold, color: _blue)),
+              pw.SizedBox(width: 12),
+              pw.Expanded(
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  mainAxisAlignment: pw.MainAxisAlignment.center,
+                  children: [
+                    pw.Text(
+                      doctorLine.isEmpty ? (storage.clinicName.isEmpty ? 'ECG in your pocket' : storage.clinicName) : doctorLine,
+                      maxLines: 1,
+                      style: pw.TextStyle(fontSize: 8, color: PdfReportShared.mutedColor),
+                    ),
+                    if (warning != null)
+                      pw.Container(
+                        margin: const pw.EdgeInsets.only(top: 2),
+                        padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                        decoration: pw.BoxDecoration(
+                          color: PdfReportShared.warningBg,
+                          border: pw.Border.all(color: PdfReportShared.warningBorder, width: 0.7),
+                          borderRadius: pw.BorderRadius.circular(3),
+                        ),
+                        child: pw.Text(
+                          '${warning.title} (${warning.electrodes.join('/')}) - verify before clinical use',
+                          maxLines: 1,
+                          style: pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold, color: PdfReportShared.warningInk),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.end,
+                mainAxisAlignment: pw.MainAxisAlignment.center,
                 children: [
-                  pw.Text(
-                    doctorLine.isEmpty ? (storage.clinicName.isEmpty ? 'ECG in your pocket' : storage.clinicName) : doctorLine,
-                    style: pw.TextStyle(fontSize: 8, color: PdfReportShared.mutedColor),
-                  ),
+                  pw.Text('12-Lead ECG Report', style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfReportShared.inkColor)),
+                  pw.Text('Acquired: ${PdfReportShared.formatDate(record.dateTime)}', style: pw.TextStyle(fontSize: 8, color: PdfReportShared.mutedColor)),
                 ],
               ),
-            ),
-            pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.end,
-              children: [
-                pw.Text('12-Lead ECG Report', style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfReportShared.inkColor)),
-                pw.Text('Acquired: ${PdfReportShared.formatDate(record.dateTime)}', style: pw.TextStyle(fontSize: 8, color: PdfReportShared.mutedColor)),
-              ],
-            ),
-          ],
+            ],
+          ),
         ),
-        pw.SizedBox(height: 7),
-        pw.Container(height: 2, color: _blue),
+        pw.SizedBox(height: _ruleGap),
+        pw.Container(height: _ruleHeight, color: _blue),
       ],
     );
-  }
-
-  static List<pw.Widget> _buildWarningBanner(EcgRecordModel record) {
-    final banner = PdfReportShared.placementWarningBanner(record.leadPlacementWarnings, width: _contentWidth);
-    return banner == null ? const [] : [pw.SizedBox(height: 8), banner];
   }
 
   static pw.Widget _buildInfoBox(EcgRecordModel record, pw.MemoryImage? signatureImage) {
     final medications = record.patient.medications.trim();
     final comments = record.patient.comments.trim();
     final params = PdfReportShared.analysisItems(record);
+    final text = pw.TextStyle(fontSize: 7.8, color: PdfReportShared.inkColor);
 
     pw.Widget cell(String title, pw.Widget content, {bool last = false}) => pw.Expanded(
           child: pw.Container(
-            padding: const pw.EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+            height: _infoBoxHeight,
+            padding: const pw.EdgeInsets.symmetric(horizontal: 9, vertical: 5),
             decoration: pw.BoxDecoration(border: last ? null : pw.Border(right: pw.BorderSide(color: _blueFaint, width: 0.8))),
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
                 pw.Text(title, style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, color: _blue)),
-                pw.SizedBox(height: 3),
+                pw.SizedBox(height: 2),
                 content,
               ],
             ),
@@ -117,214 +162,105 @@ class ClassicReportBuilder {
         );
 
     return pw.Container(
+      height: _infoBoxHeight,
       decoration: pw.BoxDecoration(border: pw.Border.all(color: _blue, width: 0.8), borderRadius: pw.BorderRadius.circular(3)),
-      // No crossAxisAlignment.stretch here — this Container has no
-      // explicit height, so when MultiPage measures this widget's
-      // natural size (which it does by first giving it an *unbounded*
-      // height, to see how tall it wants to be), "stretch children to
-      // the Row's own height" meant "stretch to Infinity", which is the
-      // actual root cause of the report-wide crash (the grid below
-      // already had an explicit height and was never the problem — this
-      // info box, with none, was).
       child: pw.Row(
         children: [
-            cell(
-              'PATIENT INFO',
-              pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Text('Name : ${record.patient.name.isEmpty ? '-' : record.patient.name}', style: pw.TextStyle(fontSize: 7.8, color: PdfReportShared.inkColor)),
-                  pw.Text(
-                    'Age / Sex : ${record.patient.age.isEmpty ? '-' : record.patient.age} / ${record.patient.sex.isEmpty ? '-' : record.patient.sex}',
-                    style: pw.TextStyle(fontSize: 7.8, color: PdfReportShared.inkColor),
-                  ),
-                  pw.Text('ID : ${record.patient.patientId.isEmpty ? '-' : record.patient.patientId}', style: pw.TextStyle(fontSize: 7.8, color: PdfReportShared.inkColor)),
-                  pw.Text('Device : ${record.deviceName.isEmpty ? '-' : record.deviceName}', style: pw.TextStyle(fontSize: 7.8, color: PdfReportShared.inkColor)),
-                ],
-              ),
+          cell(
+            'PATIENT INFO',
+            pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text('Name : ${record.patient.name.isEmpty ? '-' : record.patient.name}', maxLines: 1, style: text),
+                pw.Text('Age / Sex : ${record.patient.age.isEmpty ? '-' : record.patient.age} / ${record.patient.sex.isEmpty ? '-' : record.patient.sex}', maxLines: 1, style: text),
+                pw.Text('ID : ${record.patient.patientId.isEmpty ? '-' : record.patient.patientId}', maxLines: 1, style: text),
+                pw.Text('Device : ${record.deviceName.isEmpty ? '-' : record.deviceName}', maxLines: 1, style: text),
+              ],
             ),
-            cell(
-              'COMMENTS',
-              comments.isEmpty && medications.isEmpty
-                  ? pw.Text('-', style: pw.TextStyle(fontSize: 7.8, color: PdfReportShared.mutedColor))
-                  : pw.Column(
-                      crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      children: [
-                        if (comments.isNotEmpty) pw.Text(comments, style: pw.TextStyle(fontSize: 7.8, color: PdfReportShared.inkColor)),
-                        if (medications.isNotEmpty) ...[
-                          if (comments.isNotEmpty) pw.SizedBox(height: 4),
-                          pw.Text('Medications: $medications', style: pw.TextStyle(fontSize: 7.3, color: PdfReportShared.mutedColor)),
-                        ],
+          ),
+          cell(
+            'COMMENTS',
+            comments.isEmpty && medications.isEmpty
+                ? pw.Text('-', style: pw.TextStyle(fontSize: 7.8, color: PdfReportShared.mutedColor))
+                : pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      if (comments.isNotEmpty) pw.Text(comments, maxLines: medications.isEmpty ? 4 : 3, style: text),
+                      if (medications.isNotEmpty) ...[
+                        if (comments.isNotEmpty) pw.SizedBox(height: 2),
+                        pw.Text('Medications: $medications', maxLines: 1, style: pw.TextStyle(fontSize: 7.3, color: PdfReportShared.mutedColor)),
                       ],
-                    ),
-            ),
-            cell(
-              'ECG PARAMETERS',
-              params.isEmpty
-                  ? pw.Text('-', style: pw.TextStyle(fontSize: 7.8, color: PdfReportShared.mutedColor))
-                  : pw.Wrap(
-                      spacing: 10,
-                      runSpacing: 2,
-                      children: params
-                          .map((e) => pw.SizedBox(
-                                width: 72,
-                                child: pw.Text('${e.key}: ${e.value}', style: pw.TextStyle(fontSize: 7.6, color: PdfReportShared.inkColor)),
-                              ))
-                          .toList(),
-                    ),
-            ),
-            cell(
-              'SIGNATURE',
-              pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.center,
-                children: [
-                  pw.SizedBox(
-                    height: 20,
-                    child: signatureImage != null
-                        ? pw.Image(signatureImage, fit: pw.BoxFit.contain)
-                        : pw.Container(),
+                    ],
                   ),
-                  pw.Container(width: 72, height: 0.8, color: _blueFaint, margin: const pw.EdgeInsets.only(top: 2)),
-                  pw.Text("Doctor's Signature", style: pw.TextStyle(fontSize: 6.5, color: PdfReportShared.mutedColor)),
-                ],
-              ),
-              last: true,
-            ),
-          ],
-        ),
-      );
-  }
-
-  static List<pw.Widget> _buildReportBody(EcgRecordModel record, StorageService storage, String reportType) {
-    final simultaneous = reportType.startsWith('Simultaneous');
-    final (columns, rowsPerColumn) = PdfReportShared.gridShape(reportType);
-    final cellHeight = rowsPerColumn > 6 ? 34.0 : (rowsPerColumn > 4 ? 42.0 : 56.0);
-    final gridHeight = cellHeight * rowsPerColumn;
-
-    final colWidth = _contentWidth / columns;
-
-    // No grid-wide Stack/Positioned.fill here on purpose (that was the
-    // actual bug, found after the first fix — which only removed
-    // Expanded — didn't stop the "height (Infinity)" crash: a Stack
-    // covering the *whole* grid, with a Positioned.fill background
-    // behind a separately-built Row/Column/SizedBox content tree, still
-    // came out unbounded in this pdf package's layout engine even with
-    // no Expanded left anywhere in that tree). Each cell now paints its
-    // own small ecg-paper background inside its own small Stack instead
-    // — the same shape (Positioned + Center children only, explicit
-    // SizedBox size on the Stack's container) already used without
-    // issue by the other 3 report formats' per-cell Stacks.
-    return [
-      pw.Container(
-        width: _contentWidth,
-        height: gridHeight,
-        decoration: pw.BoxDecoration(border: pw.Border.all(color: _blue, width: 0.8)),
-        child: pw.Row(
-          children: List.generate(columns, (col) {
-            return pw.SizedBox(
-              width: colWidth,
-              height: gridHeight,
-              child: pw.Column(
-                children: List.generate(rowsPerColumn, (row) {
-                  final index = PdfReportShared.leadIndexForCell(col, row, rowsPerColumn);
-                  final leadName = PdfReportShared.leadNameAt(index);
-                  final full = PdfReportShared.leadSamplesAt(record, index);
-                  final samples = simultaneous ? full : PdfReportShared.sequentialSlice(full, columns, col);
-                  return pw.SizedBox(
-                    width: colWidth,
-                    height: cellHeight,
-                    child: pw.Stack(children: [
-                      pw.Positioned.fill(child: PdfReportShared.ecgPaperBackground(width: colWidth, height: cellHeight)),
-                      pw.Positioned.fill(
-                        child: pw.Container(
-                          decoration: pw.BoxDecoration(
-                            border: pw.Border(right: pw.BorderSide(color: _blueFaint, width: 0.5), bottom: pw.BorderSide(color: _blueFaint, width: 0.5)),
+          ),
+          cell(
+            'ECG PARAMETERS',
+            params.isEmpty
+                ? pw.Text('-', style: pw.TextStyle(fontSize: 7.8, color: PdfReportShared.mutedColor))
+                // Two fixed columns of four, not a Wrap: inside this
+                // fixed-height box the pdf package's Wrap drops whatever
+                // doesn't fit instead of overflowing.
+                : pw.Row(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      for (final half in [params.take(4), params.skip(4)])
+                        pw.Expanded(
+                          child: pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.start,
+                            children: [for (final e in half) pw.Text('${e.key}: ${e.value}', maxLines: 1, style: pw.TextStyle(fontSize: 7.6, color: PdfReportShared.inkColor))],
                           ),
                         ),
-                      ),
-                      if (row == 0) pw.Positioned(top: 3, left: 2, child: _calibrationMark(PdfReportShared.calibrationHeight(record.gain, maxHeight: cellHeight - 4))),
-                      pw.Positioned(
-                        top: 3,
-                        left: row == 0 ? 17 : 4,
-                        child: pw.Text(leadName, style: pw.TextStyle(fontSize: 8.5, fontStyle: pw.FontStyle.italic, fontWeight: pw.FontWeight.bold, color: _blue)),
-                      ),
-                      pw.Center(child: PdfReportShared.tracePainter(samples, width: colWidth, height: cellHeight - 4, color: PdfReportShared.inkColor, strokeWidth: 0.7)),
-                    ]),
-                  );
-                }),
-              ),
-            );
-          }),
-        ),
+                    ],
+                  ),
+          ),
+          cell(
+            'SIGNATURE',
+            pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.center,
+              children: [
+                pw.SizedBox(
+                  height: 20,
+                  child: signatureImage != null ? pw.Image(signatureImage, fit: pw.BoxFit.contain) : pw.Container(),
+                ),
+                pw.Container(width: 72, height: 0.8, color: _blueFaint, margin: const pw.EdgeInsets.only(top: 2)),
+                pw.Text("Doctor's Signature", style: pw.TextStyle(fontSize: 6.5, color: PdfReportShared.mutedColor)),
+              ],
+            ),
+            last: true,
+          ),
+        ],
       ),
-      if (reportType.contains('4x3')) ...[
-        pw.SizedBox(height: 4),
-        _buildRhythmStrip(record, storage.longLead),
-      ],
-    ];
-  }
-
-  static pw.Widget _calibrationMark(double height) {
-    return pw.CustomPaint(
-      size: PdfPoint(12, height),
-      painter: (context, size) {
-        context.setStrokeColor(PdfReportShared.inkColor);
-        context.setLineWidth(0.8);
-        context.moveTo(1, size.y);
-        context.lineTo(1, 2);
-        context.lineTo(10, 2);
-        context.lineTo(10, size.y);
-        context.strokePath();
-      },
     );
-  }
-
-  static pw.Widget _buildRhythmStrip(EcgRecordModel record, String longLead) {
-    final index = _longLeadIndex(longLead);
-    final samples = PdfReportShared.leadSamplesAt(record, index);
-    const height = 58.0;
-    // One flat Stack (not one Stack nested inside another) — see the
-    // comment on the lead grid above for why that nesting was the bug.
-    return pw.SizedBox(
-      width: _contentWidth,
-      height: height,
-      child: pw.Stack(children: [
-        pw.Positioned.fill(child: PdfReportShared.ecgPaperBackground(width: _contentWidth, height: height)),
-        pw.Positioned.fill(child: pw.Container(decoration: pw.BoxDecoration(border: pw.Border.all(color: _blue, width: 0.8)))),
-        pw.Positioned(top: 4, left: 4, child: _calibrationMark(PdfReportShared.calibrationHeight(record.gain, maxHeight: height - 4))),
-        pw.Positioned(top: 4, left: 19, child: pw.Text(longLead, style: pw.TextStyle(fontSize: 8.5, fontStyle: pw.FontStyle.italic, fontWeight: pw.FontWeight.bold, color: _blue))),
-        pw.Center(child: PdfReportShared.tracePainter(samples, width: _contentWidth, height: height - 4, color: PdfReportShared.inkColor, strokeWidth: 0.7)),
-      ]),
-    );
-  }
-
-  static int _longLeadIndex(String longLead) {
-    final index = EcgData.leadName.indexOf(longLead);
-    return index == -1 ? 1 : index;
   }
 
   static pw.Widget _buildFooter(EcgRecordModel record, StorageService storage, String reportType) {
-    return pw.Row(
-      crossAxisAlignment: pw.CrossAxisAlignment.center,
-      children: [
-        pw.Expanded(
-          child: pw.Text(
-            'X = ${storage.xAxisScale}mm/s  Y = 10mm/mV  ${record.filter} Filter',
-            style: pw.TextStyle(fontSize: 7.5, color: PdfReportShared.inkColor),
+    // `drawGraphInfo()`: Y is printed as 10mm/mV x the display gain.
+    final yScale = (10 * (double.tryParse(record.gain) ?? 1)).toInt();
+    return pw.SizedBox(
+      height: _footerHeight,
+      child: pw.Row(
+        crossAxisAlignment: pw.CrossAxisAlignment.center,
+        children: [
+          pw.Expanded(
+            child: pw.Text(
+              'X = ${storage.xAxisScale}mm/s  Y = ${yScale}mm/mV  ${record.filter} Filter',
+              style: pw.TextStyle(fontSize: 7.5, color: PdfReportShared.inkColor),
+            ),
           ),
-        ),
-        pw.Expanded(
-          child: pw.Column(
-            children: [
-              pw.Text('To be Finally Confirmed by the doctor', textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 7.5, color: PdfReportShared.inkColor)),
-              pw.Text('Software calculated values. To be verified manually', textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 6.5, color: PdfReportShared.mutedColor)),
-            ],
+          pw.Expanded(
+            child: pw.Column(
+              mainAxisAlignment: pw.MainAxisAlignment.center,
+              children: [
+                pw.Text('To be Finally Confirmed by the doctor', textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 7.5, color: PdfReportShared.inkColor)),
+                pw.Text('Software calculated values. To be verified manually', textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 6.5, color: PdfReportShared.mutedColor)),
+              ],
+            ),
           ),
-        ),
-        pw.Expanded(
-          child: pw.Text(reportType, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 7.5, color: PdfReportShared.inkColor)),
-        ),
-      ],
+          pw.Expanded(
+            child: pw.Text(reportType, textAlign: pw.TextAlign.right, style: pw.TextStyle(fontSize: 7.5, color: PdfReportShared.inkColor)),
+          ),
+        ],
+      ),
     );
   }
 }
