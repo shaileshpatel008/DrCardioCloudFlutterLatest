@@ -85,7 +85,8 @@ class ClassicReportBuilder {
   static pw.Widget _buildLetterhead(StorageService storage, EcgRecordModel record, pw.MemoryImage? hospitalLogo) {
     final doctorName = storage.doctorName.isEmpty ? storage.userName : storage.doctorName;
     final doctorLine = [doctorName, storage.doctorContactNo, storage.doctorEmail].where((s) => s.isNotEmpty).join('   |   ');
-    final warning = record.leadPlacementWarnings.isEmpty ? null : record.leadPlacementWarnings.first;
+    // Lead interchange (electrode swap) detection is hidden for this release — uncomment to restore.
+    // final warning = record.leadPlacementWarnings.isEmpty ? null : record.leadPlacementWarnings.first;
     return pw.Column(
       children: [
         pw.SizedBox(
@@ -121,6 +122,8 @@ class ClassicReportBuilder {
                 children: [
                   pw.Text('12-Lead ECG Report', style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfReportShared.inkColor)),
                   pw.Text('Acquired: ${PdfReportShared.formatDate(record.dateTime)}', style: pw.TextStyle(fontSize: 8, color: PdfReportShared.mutedColor)),
+                  // if (warning != null) ... the swap-warning chip, hidden with the line above:
+                  /*
                   if (warning != null)
                     pw.Container(
                       margin: const pw.EdgeInsets.only(top: 1.5),
@@ -136,6 +139,7 @@ class ClassicReportBuilder {
                         style: pw.TextStyle(fontSize: 6.3, fontWeight: pw.FontWeight.bold, color: PdfReportShared.warningInk),
                       ),
                     ),
+                  */
                 ],
               ),
             ],

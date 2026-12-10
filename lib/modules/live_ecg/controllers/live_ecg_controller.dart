@@ -102,12 +102,13 @@ class LiveEcgController extends GetxController {
   /// no live stream to re-check there.
   final RxList<LeadPlacementWarning> leadPlacementWarnings = <LeadPlacementWarning>[].obs;
   Timer? _placementCheckTimer;
-  static const _placementCheckInterval = Duration(seconds: 2);
+  // Lead interchange (electrode swap) detection is hidden for this release — uncomment to restore.
+  // static const _placementCheckInterval = Duration(seconds: 2);
 
   /// How much of [EcgData.chartData]'s tail to analyze each check — about
   /// 8 seconds at this buffer's ~50Hz downsampled rate, comfortably more
   /// than [LeadPlacementChecker.minBeats] needs even at a slow heart rate.
-  static const _placementCheckWindowSamples = 400;
+  // static const _placementCheckWindowSamples = 400;
 
   /// Real seconds spent recording this screen visit, cumulative across
   /// Start/Stop attempts. Deliberately wall-clock, not the original's
@@ -289,12 +290,13 @@ class LiveEcgController extends GetxController {
     _clockTicker = Timer.periodic(const Duration(milliseconds: 250), (_) {
       elapsedSeconds.value = DateTime.now().difference(_attemptStartedAt!).inSeconds;
     });
+    // Lead interchange (electrode swap) detection is hidden for this release — uncomment to restore.
     // Test Mode's fixed calibration waveform has no real electrodes to
     // check placement on — same condition the lead-off banner already
     // uses.
-    if (!isTestMode) {
-      _placementCheckTimer = Timer.periodic(_placementCheckInterval, (_) => _runPlacementCheck());
-    }
+    // if (!isTestMode) {
+    //   _placementCheckTimer = Timer.periodic(_placementCheckInterval, (_) => _runPlacementCheck());
+    // }
   }
 
   void stopRecording() {
@@ -323,6 +325,8 @@ class LiveEcgController extends GetxController {
     }
   }
 
+  // Lead interchange (electrode swap) detection is hidden for this release — uncomment to restore.
+  /*
   /// Runs [LeadPlacementChecker] against the most recent stretch of each
   /// lead's chart buffer and the live electrode status, replacing
   /// [leadPlacementWarnings] with whatever it finds (which may be nothing,
@@ -344,6 +348,7 @@ class LiveEcgController extends GetxController {
     final warnings = LeadPlacementChecker.check(recent, electrodeStatus: ecg.leadStatus.value, minSignalAmplitude: minSignalAmplitude);
     leadPlacementWarnings.assignAll(warnings);
   }
+  */
 
   /// Applied immediately: `EcgFilter.filter()`/`highPassFilter()` read the
   /// persisted filter on every sample, so this takes effect on the very

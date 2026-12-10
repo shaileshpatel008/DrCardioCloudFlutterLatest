@@ -144,6 +144,8 @@ class LiveEcgView extends GetView<LiveEcgController> {
                 );
               },
             ),
+            // Lead interchange (electrode swap) detection is hidden for this release — uncomment to restore.
+            /*
             // Distinct from the "Electrode off" banner above on purpose —
             // this is an advisory (the signal looks like a textbook
             // misplacement pattern), not a hard disconnect, and
@@ -183,6 +185,7 @@ class LiveEcgView extends GetView<LiveEcgController> {
                 ),
               );
             }),
+            */
             // Single-column, full-remaining-height stack of all 12 leads —
             // matches `act_new_ecg.xml`'s graph_container (a vertical
             // LinearLayout, weightSum=12, each chart layout_weight=1,
