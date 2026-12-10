@@ -128,6 +128,11 @@ class StorageService {
   String get doctorSignaturePath => _box.read('settings_doctor_signature_path') ?? '';
   set doctorSignaturePath(String v) => _box.write('settings_doctor_signature_path', v);
 
+  /// Hospital/clinic logo printed in place of the Dr.Cardio logo on
+  /// reports; empty = no logo.
+  String get hospitalLogoPath => _box.read('settings_hospital_logo_path') ?? '';
+  set hospitalLogoPath(String v) => _box.write('settings_hospital_logo_path', v);
+
   String get doctorName => _box.read('settings_doctor_name') ?? '';
   set doctorName(String v) => _box.write('settings_doctor_name', v);
 

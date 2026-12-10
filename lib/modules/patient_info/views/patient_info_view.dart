@@ -3,8 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:signature/signature.dart';
 
+import '../../../core/widgets/signature_pad_sheet.dart';
 import '../../../theme/app_colors.dart';
 import '../controllers/patient_info_controller.dart';
 
@@ -483,119 +483,12 @@ class _SheetAction extends StatelessWidget {
 }
 
 void _showSignatureSheet(BuildContext context, PatientInfoController controller) {
-  showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.white,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-    builder: (sheetContext) => _SignaturePadSheet(controller: controller),
+  SignaturePadSheet.show(
+    context,
+    title: 'Patient Signature',
+    onSave: controller.saveDrawnSignature,
+    onUpload: controller.pickSignatureFromGallery,
   );
-}
-
-/// Owns the `signature` package's drawing-pad controller for the sheet's
-/// lifetime — port of `PatientData`'s default `SilkySignaturePad` mode,
-/// with "Upload instead" as the alternate `rbFromGallery` path.
-class _SignaturePadSheet extends StatefulWidget {
-  const _SignaturePadSheet({required this.controller});
-  final PatientInfoController controller;
-
-  @override
-  State<_SignaturePadSheet> createState() => _SignaturePadSheetState();
-}
-
-class _SignaturePadSheetState extends State<_SignaturePadSheet> {
-  late final SignatureController _padController;
-
-  @override
-  void initState() {
-    super.initState();
-    _padController = SignatureController(penStrokeWidth: 2.4, penColor: AppColors.ink, exportBackgroundColor: Colors.white);
-  }
-
-  @override
-  void dispose() {
-    _padController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    if (_padController.isEmpty) {
-      Navigator.pop(context);
-      return;
-    }
-    final bytes = await _padController.toPngBytes();
-    if (bytes != null) await widget.controller.saveDrawnSignature(bytes);
-    if (mounted) Navigator.pop(context);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(2)),
-                ),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('Patient Signature', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                  TextButton(
-                    onPressed: () {
-                      Navigator.pop(context);
-                      widget.controller.pickSignatureFromGallery();
-                    },
-                    child: const Text('Upload instead', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                  ),
-                ],
-              ),
-              const Text(
-                'Sign with your finger below',
-                style: TextStyle(color: AppColors.muted, fontSize: 12, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 10),
-              Container(
-                height: 180,
-                decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.border)),
-                clipBehavior: Clip.antiAlias,
-                child: Signature(controller: _padController, backgroundColor: AppColors.surface),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => _padController.clear(),
-                      child: const Text('Clear'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: _save,
-                      child: const Text('Save Signature'),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _GenderField extends StatelessWidget {

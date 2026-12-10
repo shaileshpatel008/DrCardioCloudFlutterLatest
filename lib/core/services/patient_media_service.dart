@@ -40,7 +40,7 @@ class PatientMediaService {
 
   /// "Select from Gallery" alternative to drawing — port of
   /// `PatientData`'s `rbFromGallery` signature mode.
-  static Future<String?> pickSignatureFromGallery() async {
+  static Future<String?> pickSignatureFromGallery({String prefix = 'signature'}) async {
     final picked = await _picker.pickImage(
       source: ImageSource.gallery,
       maxWidth: 800,
@@ -48,15 +48,23 @@ class PatientMediaService {
       imageQuality: 90,
     );
     if (picked == null) return null;
-    return _copyInto(await DrCardioStorage.signaturesDir(), picked.path, prefix: 'signature');
+    return _copyInto(await DrCardioStorage.signaturesDir(), picked.path, prefix: prefix);
+  }
+
+  /// Hospital/clinic logo for the report letterhead — kept larger than a
+  /// patient photo so it stays sharp when printed.
+  static Future<String?> pickHospitalLogo(ImageSource source) async {
+    final picked = await _picker.pickImage(source: source, maxWidth: 1000, maxHeight: 600, imageQuality: 90);
+    if (picked == null) return null;
+    return _copyInto(await DrCardioStorage.photosDir(), picked.path, prefix: 'hospital_logo');
   }
 
   /// Writes a drawn signature's exported PNG bytes (from the `signature`
   /// package's `SignatureController.toPngBytes()`) into
   /// [DrCardioStorage.signaturesDir].
-  static Future<String> saveDrawnSignature(Uint8List pngBytes) async {
+  static Future<String> saveDrawnSignature(Uint8List pngBytes, {String prefix = 'signature'}) async {
     final dir = await DrCardioStorage.signaturesDir();
-    final file = File(p.join(dir.path, 'signature_${DateTime.now().millisecondsSinceEpoch}.png'));
+    final file = File(p.join(dir.path, '${prefix}_${DateTime.now().millisecondsSinceEpoch}.png'));
     await file.writeAsBytes(pngBytes);
     return file.path;
   }

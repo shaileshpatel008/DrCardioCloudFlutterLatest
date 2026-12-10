@@ -22,15 +22,15 @@ class ClassicReportBuilder {
   // wide; the header is sized so a 4x3 page keeps the original's full
   // 4 x 40mm grid rows.
   static const _sideMargin = 19.0;
-  static const _verticalMargin = 9.0;
+  static const _verticalMargin = 8.0;
   static const _contentWidth = 841.89 - 2 * _sideMargin;
   static const _contentHeight = 595.28 - 2 * _verticalMargin;
   static const _gap = 4.0;
-  static const _letterheadHeight = 26.0;
-  static const _ruleGap = 3.0;
+  static const _letterheadHeight = 32.0;
+  static const _ruleGap = 2.0;
   static const _ruleHeight = 1.5;
   static const _infoBoxHeight = 58.0;
-  static const _footerHeight = 20.0;
+  static const _footerHeight = 17.0;
   // The last 2pt are slack: pw.Page silently drops a child that overflows
   // by even a rounding error, which is how the footer went missing.
   static const _gridAvailableHeight =
@@ -41,9 +41,10 @@ class ClassicReportBuilder {
     EcgRecordModel record,
     StorageService storage,
     List<String> reportTypes,
-    pw.MemoryImage? photoImage,
-    pw.MemoryImage? signatureImage,
-    pw.MemoryImage? logoImage,
+    pw.MemoryImage? patientPhoto,
+    pw.MemoryImage? patientSignature,
+    pw.MemoryImage? doctorSignature,
+    pw.MemoryImage? hospitalLogo,
   ) {
     final traces = ReportTraces.fromRecord(record);
     for (final reportType in reportTypes) {
@@ -57,9 +58,9 @@ class ClassicReportBuilder {
           build: (context) => pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
             children: [
-              _buildLetterhead(storage, record, logoImage),
+              _buildLetterhead(storage, record, hospitalLogo),
               pw.SizedBox(height: _gap),
-              _buildInfoBox(record, signatureImage),
+              _buildInfoBox(record, patientPhoto, patientSignature, doctorSignature),
               pw.SizedBox(height: _gap),
               ClassicEcgGrid.build(
                 traces: traces,
@@ -79,8 +80,11 @@ class ClassicReportBuilder {
     }
   }
 
-  static pw.Widget _buildLetterhead(StorageService storage, EcgRecordModel record, pw.MemoryImage? logoImage) {
-    final doctorLine = [storage.doctorName, storage.doctorContactNo, storage.doctorAddress].where((s) => s.isNotEmpty).join('   |   ');
+  /// Hospital logo (from My Profile; nothing if none) with the hospital
+  /// name, doctor and address beside it.
+  static pw.Widget _buildLetterhead(StorageService storage, EcgRecordModel record, pw.MemoryImage? hospitalLogo) {
+    final doctorName = storage.doctorName.isEmpty ? storage.userName : storage.doctorName;
+    final doctorLine = [doctorName, storage.doctorContactNo, storage.doctorEmail].where((s) => s.isNotEmpty).join('   |   ');
     final warning = record.leadPlacementWarnings.isEmpty ? null : record.leadPlacementWarnings.first;
     return pw.Column(
       children: [
@@ -89,45 +93,49 @@ class ClassicReportBuilder {
           child: pw.Row(
             crossAxisAlignment: pw.CrossAxisAlignment.center,
             children: [
-              if (logoImage != null)
-                pw.Image(logoImage, height: 24)
-              else
-                pw.Text('Dr. Cardio', style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold, color: _blue)),
-              pw.SizedBox(width: 12),
+              if (hospitalLogo != null) ...[
+                pw.ConstrainedBox(
+                  constraints: const pw.BoxConstraints(maxWidth: 120, maxHeight: _letterheadHeight),
+                  child: pw.Image(hospitalLogo, fit: pw.BoxFit.contain),
+                ),
+                pw.SizedBox(width: 10),
+              ],
               pw.Expanded(
                 child: pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   mainAxisAlignment: pw.MainAxisAlignment.center,
                   children: [
-                    pw.Text(
-                      doctorLine.isEmpty ? (storage.clinicName.isEmpty ? 'ECG in your pocket' : storage.clinicName) : doctorLine,
-                      maxLines: 1,
-                      style: pw.TextStyle(fontSize: 8, color: PdfReportShared.mutedColor),
-                    ),
-                    if (warning != null)
-                      pw.Container(
-                        margin: const pw.EdgeInsets.only(top: 2),
-                        padding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                        decoration: pw.BoxDecoration(
-                          color: PdfReportShared.warningBg,
-                          border: pw.Border.all(color: PdfReportShared.warningBorder, width: 0.7),
-                          borderRadius: pw.BorderRadius.circular(3),
-                        ),
-                        child: pw.Text(
-                          '${warning.title} (${warning.electrodes.join('/')}) - verify before clinical use',
-                          maxLines: 1,
-                          style: pw.TextStyle(fontSize: 7, fontWeight: pw.FontWeight.bold, color: PdfReportShared.warningInk),
-                        ),
-                      ),
+                    if (storage.clinicName.isNotEmpty)
+                      pw.Text(storage.clinicName, maxLines: 1, style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: _blue)),
+                    if (doctorLine.isNotEmpty)
+                      pw.Text(doctorLine, maxLines: 1, style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: PdfReportShared.inkColor)),
+                    if (storage.doctorAddress.isNotEmpty)
+                      pw.Text(storage.doctorAddress, maxLines: 1, style: pw.TextStyle(fontSize: 7.5, color: PdfReportShared.mutedColor)),
                   ],
                 ),
               ),
+              pw.SizedBox(width: 10),
               pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.end,
                 mainAxisAlignment: pw.MainAxisAlignment.center,
                 children: [
                   pw.Text('12-Lead ECG Report', style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfReportShared.inkColor)),
                   pw.Text('Acquired: ${PdfReportShared.formatDate(record.dateTime)}', style: pw.TextStyle(fontSize: 8, color: PdfReportShared.mutedColor)),
+                  if (warning != null)
+                    pw.Container(
+                      margin: const pw.EdgeInsets.only(top: 1.5),
+                      padding: const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                      decoration: pw.BoxDecoration(
+                        color: PdfReportShared.warningBg,
+                        border: pw.Border.all(color: PdfReportShared.warningBorder, width: 0.6),
+                        borderRadius: pw.BorderRadius.circular(2.5),
+                      ),
+                      child: pw.Text(
+                        '${warning.title} (${warning.electrodes.join('/')}) - verify before clinical use',
+                        maxLines: 1,
+                        style: pw.TextStyle(fontSize: 6.3, fontWeight: pw.FontWeight.bold, color: PdfReportShared.warningInk),
+                      ),
+                    ),
                 ],
               ),
             ],
@@ -139,7 +147,7 @@ class ClassicReportBuilder {
     );
   }
 
-  static pw.Widget _buildInfoBox(EcgRecordModel record, pw.MemoryImage? signatureImage) {
+  static pw.Widget _buildInfoBox(EcgRecordModel record, pw.MemoryImage? patientPhoto, pw.MemoryImage? patientSignature, pw.MemoryImage? doctorSignature) {
     final medications = record.patient.medications.trim();
     final comments = record.patient.comments.trim();
     final params = PdfReportShared.analysisItems(record);
@@ -168,13 +176,29 @@ class ClassicReportBuilder {
         children: [
           cell(
             'PATIENT INFO',
-            pw.Column(
+            pw.Row(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                pw.Text('Name : ${record.patient.name.isEmpty ? '-' : record.patient.name}', maxLines: 1, style: text),
-                pw.Text('Age / Sex : ${record.patient.age.isEmpty ? '-' : record.patient.age} / ${record.patient.sex.isEmpty ? '-' : record.patient.sex}', maxLines: 1, style: text),
-                pw.Text('ID : ${record.patient.patientId.isEmpty ? '-' : record.patient.patientId}', maxLines: 1, style: text),
-                pw.Text('Device : ${record.deviceName.isEmpty ? '-' : record.deviceName}', maxLines: 1, style: text),
+                pw.Expanded(
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text('Name : ${record.patient.name.isEmpty ? '-' : record.patient.name}', maxLines: 1, style: text),
+                      pw.Text('Age / Sex : ${record.patient.age.isEmpty ? '-' : record.patient.age} / ${record.patient.sex.isEmpty ? '-' : record.patient.sex}', maxLines: 1, style: text),
+                      pw.Text('ID : ${record.patient.patientId.isEmpty ? '-' : record.patient.patientId}', maxLines: 1, style: text),
+                      pw.Text('Device : ${record.deviceName.isEmpty ? '-' : record.deviceName}', maxLines: 1, style: text),
+                    ],
+                  ),
+                ),
+                if (patientPhoto != null)
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.only(left: 4),
+                    child: pw.ClipRRect(
+                      horizontalRadius: 3,
+                      verticalRadius: 3,
+                      child: pw.Image(patientPhoto, width: 34, height: 34, fit: pw.BoxFit.cover),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -215,21 +239,27 @@ class ClassicReportBuilder {
           ),
           cell(
             'SIGNATURE',
-            pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.center,
+            pw.Row(
               children: [
-                pw.SizedBox(
-                  height: 20,
-                  child: signatureImage != null ? pw.Image(signatureImage, fit: pw.BoxFit.contain) : pw.Container(),
-                ),
-                pw.Container(width: 72, height: 0.8, color: _blueFaint, margin: const pw.EdgeInsets.only(top: 2)),
-                pw.Text("Doctor's Signature", style: pw.TextStyle(fontSize: 6.5, color: PdfReportShared.mutedColor)),
+                pw.Expanded(child: _signatureSlot(doctorSignature, "Doctor's Signature")),
+                pw.SizedBox(width: 6),
+                pw.Expanded(child: _signatureSlot(patientSignature, "Patient's Signature")),
               ],
             ),
             last: true,
           ),
         ],
       ),
+    );
+  }
+
+  static pw.Widget _signatureSlot(pw.MemoryImage? image, String label) {
+    return pw.Column(
+      children: [
+        pw.SizedBox(height: 26, child: image != null ? pw.Image(image, fit: pw.BoxFit.contain) : pw.Container()),
+        pw.Container(height: 0.8, color: _blueFaint, margin: const pw.EdgeInsets.only(top: 2)),
+        pw.Text(label, style: pw.TextStyle(fontSize: 6.3, color: PdfReportShared.mutedColor)),
+      ],
     );
   }
 
