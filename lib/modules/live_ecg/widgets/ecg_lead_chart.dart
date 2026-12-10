@@ -6,7 +6,8 @@ import '../../../theme/app_colors.dart';
 /// Renders one ECG lead's rolling waveform on a black/yellow monitor panel
 /// — replaces the original's per-lead MPAndroidChart `LineChart`
 /// (`ecgData.chart[ch]`, `Color.BLACK` background / `Color.YELLOW` trace).
-/// Shows only the most recent [visibleSamples] points, matching the
+/// Shows [visibleSamples] points — the most recent ones while live, or
+/// from [windowStart] when reviewing a stopped recording — matching the
 /// original's `setVisibleXRange`/`moveViewToX` scrolling window.
 class EcgLeadChart extends StatelessWidget {
   const EcgLeadChart({
@@ -16,6 +17,7 @@ class EcgLeadChart extends StatelessWidget {
     this.height,
     this.showLabel = true,
     this.isOff = false,
+    this.windowStart,
   });
 
   final int leadIndex;
@@ -34,6 +36,9 @@ class EcgLeadChart extends StatelessWidget {
   /// replaced with a plain "LEAD OFF" state instead of being drawn.
   final bool isOff;
 
+  /// First sample shown (the review slider's position); null = live tail.
+  final int? windowStart;
+
   @override
   Widget build(BuildContext context) {
     final samples = EcgData.instance.chartData[leadIndex];
@@ -43,7 +48,7 @@ class EcgLeadChart extends StatelessWidget {
       decoration: BoxDecoration(color: AppColors.monitorBg, borderRadius: BorderRadius.circular(10)),
       child: Stack(
         children: [
-          Positioned.fill(child: CustomPaint(painter: _EcgPainter(samples: samples, visibleSamples: visibleSamples, isOff: isOff))),
+          Positioned.fill(child: CustomPaint(painter: _EcgPainter(samples: samples, visibleSamples: visibleSamples, isOff: isOff, windowStart: windowStart))),
           if (showLabel)
             Positioned(
               top: 5,
@@ -77,10 +82,11 @@ class EcgLeadChart extends StatelessWidget {
 }
 
 class _EcgPainter extends CustomPainter {
-  _EcgPainter({required this.samples, required this.visibleSamples, this.isOff = false});
+  _EcgPainter({required this.samples, required this.visibleSamples, this.isOff = false, this.windowStart});
   final List<double> samples;
   final int visibleSamples;
   final bool isOff;
+  final int? windowStart;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -99,8 +105,10 @@ class _EcgPainter extends CustomPainter {
     if (isOff) return;
 
     if (samples.isEmpty) return;
-    final start = samples.length > visibleSamples ? samples.length - visibleSamples : 0;
-    final window = samples.sublist(start);
+    final start = windowStart != null
+        ? windowStart!.clamp(0, samples.length - 1)
+        : (samples.length > visibleSamples ? samples.length - visibleSamples : 0);
+    final window = samples.sublist(start, (start + visibleSamples).clamp(start, samples.length));
     if (window.length < 2) return;
 
     final tracePaint = Paint()

@@ -31,6 +31,20 @@ void main() {
     });
   });
 
+  group('ReportWindow.startFor (review slider position)', () {
+    test('uses the requested start when a full window follows it', () {
+      expect(ReportWindow.startFor(5000, 40 * 500), 5000);
+    });
+
+    test('pulls back so a full 13s window still fits before the end', () {
+      expect(ReportWindow.startFor(39 * 500, 40 * 500), 40 * 500 - ReportWindow.length);
+    });
+
+    test('never negative', () {
+      expect(ReportWindow.startFor(-10, 40 * 500), 0);
+    });
+  });
+
   test('extract returns 12 leads in display order, settle period dropped', () {
     final filtered = List.generate(8000, (x) => List<double>.generate(12, (ch) => ch.toDouble()));
     final leads = ReportWindow.extract(filteredData: filtered, start: 0, leadArrange: EcgData.leadArrange, testMode: true);

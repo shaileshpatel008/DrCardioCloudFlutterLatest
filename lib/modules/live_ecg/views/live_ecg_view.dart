@@ -189,9 +189,9 @@ class LiveEcgView extends GetView<LiveEcgController> {
             // layout_height=match_parent) instead of the boxed 3-column
             // grid this screen used to show.
             Expanded(
-              child: ValueListenableBuilder<int>(
-                valueListenable: controller.revision,
-                builder: (context, _, __) {
+              child: ListenableBuilder(
+                listenable: Listenable.merge([controller.revision, controller.reviewStart]),
+                builder: (context, _) {
                   return Container(
                     margin: const EdgeInsets.fromLTRB(16, 2, 16, 6),
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -205,6 +205,7 @@ class LiveEcgView extends GetView<LiveEcgController> {
                             child: EcgLeadChart(
                               leadIndex: index,
                               visibleSamples: EcgData.instance.displayDataRangeX,
+                              windowStart: controller.reviewStart.value,
                               // Test Mode's fixed calibration waveform has no
                               // real electrodes to report on (same condition
                               // as the lead-off banner above), and a lead
@@ -247,6 +248,7 @@ class LiveEcgView extends GetView<LiveEcgController> {
                   ),
                 ),
               ),
+            _ReviewSlider(controller: controller),
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 4, 24, 14),
               // isLoadedMode never changes over this screen's lifetime, so
@@ -698,5 +700,72 @@ class _StoppedState extends StatelessWidget {
         ],
       );
     });
+  }
+}
+
+/// Port of `NewEcgActivity`'s post-Stop seekbar: scrolls all 12 leads
+/// through the whole recording, one 13s screen at a time. For a new
+/// recording the section on screen is also the one the report uses.
+class _ReviewSlider extends StatelessWidget {
+  const _ReviewSlider({required this.controller});
+  final LiveEcgController controller;
+
+  static String _time(double seconds) {
+    final s = seconds.round();
+    return '${(s ~/ 60).toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<int?>(
+      valueListenable: controller.reviewStart,
+      builder: (context, start, _) {
+        final max = controller.reviewMax;
+        if (start == null || max == 0) return const SizedBox.shrink();
+        final rate = controller.chartRate;
+        final total = controller.chartLength / rate;
+        final from = start / rate;
+        final to = (start + EcgData.instance.displayDataRangeX) / rate;
+        return Container(
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 2),
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+          decoration: BoxDecoration(color: const Color(0xFF0E2A28), borderRadius: BorderRadius.circular(14)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.history, size: 14, color: AppColors.monitorTrace),
+                  const SizedBox(width: 6),
+                  Text('${_time(from)} – ${_time(to > total ? total : to)}',
+                      style: const TextStyle(color: AppColors.monitorTrace, fontSize: 11.5, fontWeight: FontWeight.w800)),
+                  const Spacer(),
+                  Text('of ${_time(total)}', style: const TextStyle(color: _kMutedCaption, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                ],
+              ),
+              SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  trackHeight: 3,
+                  overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+                ),
+                child: Slider(
+                  value: start.toDouble().clamp(0, max.toDouble()),
+                  max: max.toDouble(),
+                  activeColor: AppColors.monitorTrace,
+                  inactiveColor: Colors.white.withValues(alpha: 0.15),
+                  onChanged: (v) => controller.setReviewStart(v.round()),
+                ),
+              ),
+              Text(
+                controller.isLoadedMode ? 'Drag to review the whole recording' : 'Drag to review · the report uses this section',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: _kMutedCaption, fontSize: 10, fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
@@ -67,6 +68,27 @@ class LiveEcgController extends GetxController {
   final RxBool isReading = false.obs;
   final RxBool isSaving = false.obs;
   ValueNotifier<int> get revision => engine.revision;
+
+  /// Review slider position after Stop (and in Load Data): the first chart
+  /// sample shown, null while recording (charts follow the live tail).
+  /// Port of `NewEcgActivity`'s post-Stop seekbar — it scrolls all leads
+  /// through the whole recording, and for a new recording also picks the
+  /// stretch the report uses ("Select clean data for Report").
+  final ValueNotifier<int?> reviewStart = ValueNotifier<int?>(null);
+
+  int get chartLength => EcgData.instance.chartData.first.length;
+  int get reviewMax => max(0, chartLength - EcgData.instance.displayDataRangeX);
+
+  /// Chart samples per second (the 500Hz signal down-sampled for display).
+  int get chartRate => EcgData.instance.sampleRatePerSec ~/ EcgData.instance.downSamplingRate;
+
+  /// `showSeekBar()`: start 2s before the end of the last full window.
+  void _enterReview() {
+    if (chartLength == 0) return;
+    reviewStart.value = max(0, reviewMax - 2 * chartRate);
+  }
+
+  void setReviewStart(int value) => reviewStart.value = value.clamp(0, reviewMax);
   ValueNotifier<List<bool>> get leadStatus => EcgData.instance.leadStatus;
   ValueNotifier<int?> get heartRateBpm => engine.heartRateBpm;
 
@@ -192,6 +214,7 @@ class LiveEcgController extends GetxController {
     ecg.deviceName = record.deviceName;
     ecg.graphScale = double.tryParse(record.gain) ?? 1;
     engine.revision.value++;
+    _enterReview();
   }
 
   /// Port of the "Patient Data" menu item's edit flow — opens the same
@@ -250,6 +273,7 @@ class LiveEcgController extends GetxController {
     EcgData.instance.isReading = true;
     isReading.value = true;
     elapsedSeconds.value = 0;
+    reviewStart.value = null;
     leadPlacementWarnings.clear();
     engine.resetHeartRate();
     final sent = isTestMode ? await bluetoothService.sendTestStart() : await bluetoothService.sendStart();
@@ -286,6 +310,7 @@ class LiveEcgController extends GetxController {
     AppLogger.i('Recording stopped: ${recordedSeconds}s real time, '
         '${ecg.rawDataCount} samples (${ecg.rawDataCount ~/ ecg.sampleRatePerSec}s at ${ecg.sampleRatePerSec}Hz)');
     _warnIfCannotSave();
+    _enterReview();
   }
 
   void _warnIfCannotSave() {
@@ -432,7 +457,13 @@ class LiveEcgController extends GetxController {
     // Same stretch the original measured and printed by default (see
     // ReportWindow.defaultStart), so the report's values describe the
     // waveforms it shows.
-    final reportStart = ReportWindow.defaultStart(ecg.rawDataCount);
+    // The stretch on screen under the review slider (chart sample k is raw
+    // sample k * downSamplingRate), or the original's default if it was
+    // never shown.
+    final review = reviewStart.value;
+    final reportStart = review == null
+        ? ReportWindow.defaultStart(ecg.rawDataCount)
+        : ReportWindow.startFor(review * ecg.downSamplingRate, ecg.rawDataCount);
     final analysis = EcgAnalysisService.analyze(
       filteredData: ecg.filteredData,
       rawDataCount: ecg.rawDataCount,
@@ -504,6 +535,7 @@ class LiveEcgController extends GetxController {
 
   @override
   void onClose() {
+    reviewStart.dispose();
     if (EcgData.instance.isReading) {
       bluetoothService.sendStop();
       EcgData.instance.isReading = false;

@@ -21,9 +21,13 @@ class ReportWindow {
   /// parks the review seekbar 2s before the end of its 13s view, which sets
   /// `report_x_position` to 15s before the end; `generateReport()` then
   /// pulls it back if fewer than [length] samples would follow.
-  static int defaultStart(int rawDataCount) {
-    var start = rawDataCount - 15 * sampleRate;
-    if (start < 0) start = 0;
+  static int defaultStart(int rawDataCount) => startFor(rawDataCount - 15 * sampleRate, rawDataCount);
+
+  /// The report window for a requested start (the review slider's
+  /// position, in raw samples), pulled back the way `generateReport()` does
+  /// when fewer than [length] samples would follow it.
+  static int startFor(int requested, int rawDataCount) {
+    var start = requested < 0 ? 0 : requested;
     if (rawDataCount - start < length) start = rawDataCount - length;
     return start < 0 ? 0 : start;
   }
