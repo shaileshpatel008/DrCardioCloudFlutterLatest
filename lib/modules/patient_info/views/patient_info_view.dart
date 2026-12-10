@@ -509,22 +509,73 @@ class _GenderField extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 5),
-        Obx(() => DropdownButtonFormField<String>(
-              initialValue: controller.gender.value,
-              hint: const Text('Select gender', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.placeholder)),
-              validator: (v) => v == null ? 'Required' : null,
-              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.ink),
-              decoration: const InputDecoration(isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 13, vertical: 13)),
-              items: const [
-                DropdownMenuItem(value: 'Male', child: Text('Male')),
-                DropdownMenuItem(value: 'Female', child: Text('Female')),
-                DropdownMenuItem(value: 'Other', child: Text('Other')),
+        // One tap per option instead of a dropdown (open, then pick). Still a
+        // FormField so "Required" shows under it like the other fields.
+        Obx(() {
+          final selected = controller.gender.value;
+          return FormField<String>(
+            validator: (_) => controller.gender.value == null ? 'Required' : null,
+            builder: (field) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    for (final option in const ['Male', 'Female', 'Other']) ...[
+                      if (option != 'Male') const SizedBox(width: 8),
+                      Expanded(
+                        child: _GenderOption(
+                          label: option,
+                          selected: selected == option,
+                          onTap: () {
+                            controller.setGender(option);
+                            field.didChange(option);
+                          },
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                if (field.hasError)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 12, top: 6),
+                    child: Text(field.errorText!, style: TextStyle(color: Theme.of(context).colorScheme.error, fontSize: 12)),
+                  ),
               ],
-              onChanged: (v) {
-                if (v != null) controller.setGender(v);
-              },
-            )),
+            ),
+          );
+        }),
       ],
+    );
+  }
+}
+
+class _GenderOption extends StatelessWidget {
+  const _GenderOption({required this.label, required this.selected, required this.onTap});
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? AppColors.brandRed : AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: selected ? AppColors.brandRed : AppColors.border, width: 1.2),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: SizedBox(
+          height: 44,
+          child: Center(
+            child: Text(
+              label,
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: selected ? Colors.white : AppColors.ink),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

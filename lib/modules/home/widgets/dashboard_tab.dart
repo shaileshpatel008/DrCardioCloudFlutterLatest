@@ -20,10 +20,9 @@ import 'ripple_pulse.dart';
 /// bold red gradient used to be spent on connection status too, which
 /// made it and the primary CTA below blend into each other with no
 /// hierarchy. Red is now reserved for the one thing that should draw the
-/// eye: the CTA. The whole status card (not just the icon or the
-/// "Change" chip) is a single tap target through to Device Scan, in both
-/// states — previously the disconnected ripple icon and the connected
-/// "Change device" button were two separate, much smaller targets.
+/// eye: the CTA. Tapping the status card opens Device Scan while no device
+/// is connected; once connected it starts a new ECG (same as the CTA), and
+/// only its "Change" chip goes back to Device Scan.
 class DashboardTab extends GetView<HomeController> {
   const DashboardTab({super.key});
 
@@ -90,7 +89,7 @@ class DashboardTab extends GetView<HomeController> {
               // While a connection attempt is already in flight, opening
               // Device Scan again would let a second connect() race the
               // first one against the same BluetoothService.
-              onTap: connecting ? null : controller.connectDevice,
+              onTap: connecting ? null : (connected ? controller.startNewEcg : controller.connectDevice),
               child: Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
@@ -154,16 +153,23 @@ class DashboardTab extends GetView<HomeController> {
                                 ),
                               ),
                               const SizedBox(width: 12),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                decoration: BoxDecoration(color: AppColors.brandRedTint, borderRadius: BorderRadius.circular(10)),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    const Icon(Icons.swap_horiz, size: 16, color: AppColors.brandRed),
-                                    const SizedBox(width: 6),
-                                    const Text('Change', style: TextStyle(color: AppColors.brandRed, fontSize: 12, fontWeight: FontWeight.w700)),
-                                  ],
+                              Material(
+                                color: AppColors.brandRedTint,
+                                borderRadius: BorderRadius.circular(10),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(10),
+                                  onTap: controller.connectDevice,
+                                  child: const Padding(
+                                    padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.swap_horiz, size: 16, color: AppColors.brandRed),
+                                        SizedBox(width: 6),
+                                        Text('Change', style: TextStyle(color: AppColors.brandRed, fontSize: 12, fontWeight: FontWeight.w700)),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
