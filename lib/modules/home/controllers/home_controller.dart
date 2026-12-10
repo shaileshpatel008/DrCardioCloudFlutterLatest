@@ -13,6 +13,7 @@ import '../../../data/models/remote_report_model.dart';
 import '../../../data/repositories/auth_repository.dart';
 import '../../../data/repositories/ecg_repository.dart';
 import '../../../routes/app_routes.dart';
+import '../../reports/controllers/reports_controller.dart';
 
 /// Port of `MainActivity`'s dashboard: shows connection state, the
 /// "New ECG" call-to-action (disabled with a pulsing "tap to connect"
@@ -180,6 +181,16 @@ class HomeController extends GetxController with WidgetsBindingObserver {
   /// "View All" on the dashboard's Recent Reports section — Reports is a
   /// bottom-nav tab, not a separate route, so this just switches tabs.
   void viewAllReports() => changeTab(1);
+
+  /// "Sent to Reporting" on Home's recent reports — the same call as the
+  /// Reports tab's button, then refreshes this list (so the button goes)
+  /// and the plan count it uses up.
+  Future<void> sendToReporting(String ecgRecordId) async {
+    await Get.find<ReportsController>().assignToCardiologist(ecgRecordId);
+    await Future.wait([_refreshRecentRecords(), _refreshReportLimit()]);
+  }
+
+  RxSet<String> get sendingIds => Get.find<ReportsController>().assigningIds;
 
   // DeviceScanController.connect() already handles connecting, server
   // validation, and updating storage.savedDeviceName on success — this

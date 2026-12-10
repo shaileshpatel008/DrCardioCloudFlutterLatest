@@ -309,6 +309,8 @@ class DashboardTab extends GetView<HomeController> {
                         AppRoutes.pdfViewer,
                         arguments: RemotePdfArgs(url: report.documentPath, fileName: '${report.documentName}.pdf'),
                       ),
+                      onAssign: () => controller.sendToReporting(report.ecgRecordId),
+                      assigningIds: controller.sendingIds,
                     ),
                     const SizedBox(height: 10),
                   ],

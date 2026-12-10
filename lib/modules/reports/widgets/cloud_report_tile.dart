@@ -24,8 +24,7 @@ class CloudReportTile extends StatelessWidget {
   final VoidCallback? onShare;
 
   /// Null hides the "Sent to Reporting" action entirely, regardless of
-  /// [RemoteReportModel.assignedToCardiologist] — same compact-preview
-  /// reasoning as [onShare].
+  /// [RemoteReportModel.assignedToCardiologist].
   final VoidCallback? onAssign;
 
   /// Required alongside [onAssign] so the button can show its own
