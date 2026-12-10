@@ -235,7 +235,7 @@ class ReportsController extends GetxController {
     assigningIds.add(ecgRecordId);
     try {
       await _repository.assignCardiologist(ecgRecordId);
-      AppToast.success('Sent for cardiologist review.');
+      AppToast.success('Sent for reporting.');
       await reload();
     } catch (e, st) {
       AppLogger.e('Failed to assign cardiologist for $ecgRecordId', e, st);

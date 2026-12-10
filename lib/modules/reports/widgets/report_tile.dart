@@ -60,7 +60,7 @@ class ReportTile extends StatelessWidget {
                 const SizedBox(width: 2),
                 IconButton(
                   onPressed: onShare,
-                  icon: const Icon(Icons.ios_share_rounded, size: 17, color: AppColors.muted),
+                  icon: const Icon(Icons.share_rounded, size: 17, color: AppColors.muted),
                   tooltip: 'Share',
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(),

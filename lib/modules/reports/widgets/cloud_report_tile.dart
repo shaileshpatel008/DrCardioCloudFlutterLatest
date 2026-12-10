@@ -23,7 +23,7 @@ class CloudReportTile extends StatelessWidget {
   /// Null hides the share button — Home's preview keeps the row compact.
   final VoidCallback? onShare;
 
-  /// Null hides the "Send to Cardiologist" action entirely, regardless of
+  /// Null hides the "Sent to Reporting" action entirely, regardless of
   /// [RemoteReportModel.assignedToCardiologist] — same compact-preview
   /// reasoning as [onShare].
   final VoidCallback? onAssign;
@@ -77,7 +77,7 @@ class CloudReportTile extends StatelessWidget {
                   if (onShare != null) ...[
                     IconButton(
                       onPressed: onShare,
-                      icon: const Icon(Icons.ios_share_rounded, size: 17, color: AppColors.muted),
+                      icon: const Icon(Icons.share_rounded, size: 17, color: AppColors.muted),
                       tooltip: 'Share',
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
@@ -132,7 +132,7 @@ class CloudReportTile extends StatelessWidget {
                                 const Icon(Icons.medical_information_outlined, size: 14, color: AppColors.brandRed),
                               const SizedBox(width: 6),
                               Text(
-                                assigning ? 'Sending…' : 'Send to Cardiologist',
+                                assigning ? 'Sending…' : 'Sent to Reporting',
                                 style: const TextStyle(color: AppColors.brandRed, fontSize: 12, fontWeight: FontWeight.w700),
                               ),
                             ],
