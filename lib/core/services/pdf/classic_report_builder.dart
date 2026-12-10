@@ -152,6 +152,7 @@ class ClassicReportBuilder {
     final comments = record.patient.comments.trim();
     final params = PdfReportShared.analysisItems(record);
     final text = pw.TextStyle(fontSize: 7.8, color: PdfReportShared.inkColor);
+    final hasSignature = doctorSignature != null || patientSignature != null;
 
     pw.Widget cell(String title, pw.Widget content, {bool last = false}) => pw.Expanded(
           child: pw.Container(
@@ -218,6 +219,7 @@ class ClassicReportBuilder {
                   ),
           ),
           cell(
+            last: !hasSignature,
             'ECG PARAMETERS',
             params.isEmpty
                 ? pw.Text('-', style: pw.TextStyle(fontSize: 7.8, color: PdfReportShared.mutedColor))
@@ -237,26 +239,29 @@ class ClassicReportBuilder {
                     ],
                   ),
           ),
-          cell(
-            'SIGNATURE',
-            pw.Row(
-              children: [
-                pw.Expanded(child: _signatureSlot(doctorSignature, "Doctor's Signature")),
-                pw.SizedBox(width: 6),
-                pw.Expanded(child: _signatureSlot(patientSignature, "Patient's Signature")),
-              ],
+          // A slot is only shown for a signature that was actually added;
+          // with neither, the whole box is left out.
+          if (hasSignature)
+            cell(
+              'SIGNATURE',
+              pw.Row(
+                children: [
+                  if (doctorSignature != null) pw.Expanded(child: _signatureSlot(doctorSignature, "Doctor's Signature")),
+                  if (doctorSignature != null && patientSignature != null) pw.SizedBox(width: 6),
+                  if (patientSignature != null) pw.Expanded(child: _signatureSlot(patientSignature, "Patient's Signature")),
+                ],
+              ),
+              last: true,
             ),
-            last: true,
-          ),
         ],
       ),
     );
   }
 
-  static pw.Widget _signatureSlot(pw.MemoryImage? image, String label) {
+  static pw.Widget _signatureSlot(pw.MemoryImage image, String label) {
     return pw.Column(
       children: [
-        pw.SizedBox(height: 26, child: image != null ? pw.Image(image, fit: pw.BoxFit.contain) : pw.Container()),
+        pw.SizedBox(height: 26, child: pw.Image(image, fit: pw.BoxFit.contain)),
         pw.Container(height: 0.8, color: _blueFaint, margin: const pw.EdgeInsets.only(top: 2)),
         pw.Text(label, style: pw.TextStyle(fontSize: 6.3, color: PdfReportShared.mutedColor)),
       ],
