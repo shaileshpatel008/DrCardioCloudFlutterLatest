@@ -63,7 +63,7 @@ class ClassicGridLayout {
   /// Width of one lead column (`x_boxes * mmPerBox`).
   final double cellMm;
 
-  /// Height of one lead row (`y_boxes * mmPerBox`); 0 = share the given height.
+  /// Height of one lead row (`y_boxes * mmPerBox`), always whole 5mm boxes.
   final double rowMm;
 
   /// Seconds of signal per cell (`graph_duration`).
@@ -72,19 +72,31 @@ class ClassicGridLayout {
   /// 4x3 only: a full-width long lead in an extra bottom row.
   final bool rhythmStrip;
 
-  /// 12x1 only: each lead is clipped to its own row (`canvas.clipRect`).
+  /// 12x1 only: each lead is clipped to its own row (`canvas.clipRect`),
+  /// and its amplitude is reduced if needed to fit (see
+  /// [ClassicEcgGrid.amplitudeScale]).
   final bool clipEachRow;
 
   int get totalRows => rows + (rhythmStrip ? 1 : 0);
 
+  /// Baseline's distance from the top of its row: the thick (5mm) line
+  /// nearest the middle, rounding towards more room above for the R wave —
+  /// 20mm in a 40mm row, 15mm in a 25mm row, 5mm in a 10mm row. A plain
+  /// `rowMm / 2` put 6x2's baselines (12.5mm) between grid lines.
+  double get baselineMm => (rowMm / 2 / 5).ceil() * 5.0;
+
   static ClassicGridLayout forReportType(String reportType) {
     if (reportType.contains('6x2')) {
       // Original rows are 30mm (6 boxes); 25mm keeps the same mm/s and
-      // mm/mV scale while leaving room for this report's header.
+      // mm/mV scale while leaving room for this report's header. Baselines
+      // sit 15mm down each row so they land on a thick line.
       return const ClassicGridLayout._(columns: 2, rows: 6, cellMm: 140, rowMm: 25, cellSeconds: 5.6, rhythmStrip: false, clipEachRow: false);
     }
     if (reportType.contains('12x1')) {
-      return const ClassicGridLayout._(columns: 1, rows: 12, cellMm: 140, rowMm: 0, cellSeconds: 10.0, rhythmStrip: false, clipEachRow: true);
+      // 12 x 10mm rows: the original split whatever height was left into
+      // 12 (~13mm here), which put baselines between grid lines; 15mm rows
+      // don't fit under the header. 10s at 25mm/s is 250mm wide.
+      return const ClassicGridLayout._(columns: 1, rows: 12, cellMm: 250, rowMm: 10, cellSeconds: 10.0, rhythmStrip: false, clipEachRow: true);
     }
     // 4x3: 14 x 8 big boxes per cell, 2.5s + 0.3s to fill the 14 boxes.
     return const ClassicGridLayout._(columns: 4, rows: 3, cellMm: 70, rowMm: 40, cellSeconds: 2.8, rhythmStrip: true, clipEachRow: false);
@@ -113,23 +125,55 @@ class ClassicEcgGrid {
   static final _blue = PdfColor.fromHex('#0000FF');
   static final _black = PdfColor.fromHex('#000000');
 
-  /// Height the grid needs for [layout], or [availableHeight] for layouts
-  /// that share whatever room is left (12x1).
-  static double heightFor(ClassicGridLayout layout, double availableHeight) => layout.rowMm == 0 ? availableHeight : layout.totalRows * layout.rowMm * ptPerMm;
+  /// Height the grid needs for [layout].
+  static double heightFor(ClassicGridLayout layout) => layout.totalRows * layout.rowMm * ptPerMm;
+
+  /// Multiplier on 10mm/mV the traces are drawn at — the footer's
+  /// "Y = ...mm/mV" is 10 x this. Normally just the display gain; on 12x1
+  /// (rows too short for a full-size QRS) it's halved until the tallest
+  /// deflection on the page, and the 1mV calibration pulse, fit in half a
+  /// row, so no wave is cut off. Port of `draw12x1Graphs()`'s `safeScale`
+  /// (`min(scale, maxScale)` over the global max), stepped to standard
+  /// halvings (5, 2.5mm/mV...) instead of an arbitrary value.
+  static double amplitudeScale({
+    required ReportTraces traces,
+    required String reportType,
+    required int xMmPerSec,
+    required double valPerMv,
+  }) {
+    final layout = ClassicGridLayout.forReportType(reportType);
+    var scale = traces.amplitudeScale;
+    if (!layout.clipEachRow) return scale;
+    final length = (layout.cellSeconds * traces.sampleRate).toInt() * 25 ~/ xMmPerSec;
+    var peak = 0.0;
+    for (final lead in traces.leads) {
+      for (var i = 0; i < length && i < lead.length; i++) {
+        final v = lead[i].abs();
+        if (v > peak) peak = v;
+      }
+    }
+    final peakMv = peak / valPerMv;
+    final needMv = peakMv > 1 ? peakMv : 1.0;
+    while (scale > 0.125 && needMv * mmPerMv * scale > layout.rowMm / 2) {
+      scale /= 2;
+    }
+    return scale;
+  }
 
   static pw.Widget build({
     required ReportTraces traces,
     required String reportType,
     required String longLead,
     required double width,
-    required double availableHeight,
     required int xMmPerSec,
     required double valPerMv,
   }) {
     final layout = ClassicGridLayout.forReportType(reportType);
     final simultaneous = !reportType.startsWith('Sequential');
-    final height = heightFor(layout, availableHeight);
-    final rowPt = height / layout.totalRows;
+    final height = heightFor(layout);
+    final rowPt = layout.rowMm * ptPerMm;
+    final baselinePt = layout.baselineMm * ptPerMm;
+    final scale = amplitudeScale(traces: traces, reportType: reportType, xMmPerSec: xMmPerSec, valPerMv: valPerMv);
     const leftPt = _mmPerBox * ptPerMm;
     final cellPt = layout.cellMm * ptPerMm;
     final longLeadIndex = _leadIndex(longLead);
@@ -140,7 +184,7 @@ class ClassicEcgGrid {
       final col = ch ~/ layout.rows;
       final row = ch % layout.rows;
       final x = col * cellPt + leftPt;
-      final base = row * rowPt + rowPt / 2;
+      final base = row * rowPt + baselinePt;
       plots.add(_Plot(
         samples: traces.lead(ch),
         x: x,
@@ -151,10 +195,10 @@ class ClassicEcgGrid {
         clipTop: layout.clipEachRow ? row * rowPt : 0,
         clipBottom: layout.clipEachRow ? (row + 1) * rowPt : height,
       ));
-      labels.add(_label(EcgData.leadName[ch], x, base, rowPt));
+      labels.add(_label(EcgData.leadName[ch], x, row * rowPt, rowPt));
     }
     if (layout.rhythmStrip) {
-      final base = height - rowPt / 2;
+      final base = height - rowPt + baselinePt;
       plots.add(_Plot(
         samples: traces.lead(longLeadIndex),
         x: leftPt,
@@ -165,7 +209,7 @@ class ClassicEcgGrid {
         clipTop: 0,
         clipBottom: height,
       ));
-      labels.add(_label(EcgData.leadName[longLeadIndex], leftPt, base, rowPt));
+      labels.add(_label(EcgData.leadName[longLeadIndex], leftPt, height - rowPt, rowPt));
     }
 
     return pw.SizedBox(
@@ -179,7 +223,7 @@ class ClassicEcgGrid {
             size: PdfPoint(width, height),
             painter: (canvas, size) {
               _paintGrid(canvas, size, layout, rowPt, cellPt, leftPt);
-              final drawer = _TraceDrawer(canvas, size, traces.sampleRate, xMmPerSec, valPerMv, traces.amplitudeScale);
+              final drawer = _TraceDrawer(canvas, size, traces.sampleRate, xMmPerSec, valPerMv, scale);
               for (final plot in plots) {
                 drawer.draw(plot);
               }
@@ -197,11 +241,11 @@ class ClassicEcgGrid {
   }
 
   /// `drawText(label, x + padding, y - y_range / 4 + line_height)`, 8pt.
-  static pw.Widget _label(String text, double x, double base, double rowPt) {
+  static pw.Widget _label(String text, double x, double rowTop, double rowPt) {
     const fontSize = 8.0;
     // Rows under ~20mm (12x1) would put this on the baseline, right over
     // the trace — there it goes at the top of the row instead.
-    final baseline = rowPt < 20 * ptPerMm ? base - rowPt / 2 + fontSize + 1 : base - rowPt / 4 + 10;
+    final baseline = rowPt < 20 * ptPerMm ? rowTop + fontSize + 1 : rowTop + rowPt / 4 + 10;
     return pw.Positioned(
       left: x + 5,
       top: baseline - fontSize * 0.8,

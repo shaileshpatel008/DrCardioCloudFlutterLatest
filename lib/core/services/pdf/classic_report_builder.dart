@@ -24,17 +24,12 @@ class ClassicReportBuilder {
   static const _sideMargin = 19.0;
   static const _verticalMargin = 8.0;
   static const _contentWidth = 841.89 - 2 * _sideMargin;
-  static const _contentHeight = 595.28 - 2 * _verticalMargin;
   static const _gap = 4.0;
   static const _letterheadHeight = 32.0;
   static const _ruleGap = 2.0;
   static const _ruleHeight = 1.5;
   static const _infoBoxHeight = 58.0;
   static const _footerHeight = 17.0;
-  // The last 2pt are slack: pw.Page silently drops a child that overflows
-  // by even a rounding error, which is how the footer went missing.
-  static const _gridAvailableHeight =
-      _contentHeight - (_letterheadHeight + _ruleGap + _ruleHeight) - _gap - _infoBoxHeight - _gap - _gap - _footerHeight - 2;
 
   static void addPages(
     pw.Document doc,
@@ -67,12 +62,13 @@ class ClassicReportBuilder {
                 reportType: reportType,
                 longLead: storage.longLead,
                 width: _contentWidth,
-                availableHeight: _gridAvailableHeight,
                 xMmPerSec: storage.xAxisScale,
                 valPerMv: EcgData.instance.valPerMv,
               ),
-              pw.SizedBox(height: _gap),
-              _buildFooter(record, storage, reportType),
+              // Shorter grids (6x2, 12x1) leave room here; the footer stays
+              // at the bottom of the page either way.
+              pw.Spacer(),
+              _buildFooter(record, storage, reportType, traces),
             ],
           ),
         ),
@@ -272,9 +268,18 @@ class ClassicReportBuilder {
     );
   }
 
-  static pw.Widget _buildFooter(EcgRecordModel record, StorageService storage, String reportType) {
-    // `drawGraphInfo()`: Y is printed as 10mm/mV x the display gain.
-    final yScale = (10 * (double.tryParse(record.gain) ?? 1)).toInt();
+  static pw.Widget _buildFooter(EcgRecordModel record, StorageService storage, String reportType, ReportTraces traces) {
+    // `drawGraphInfo()`: Y is printed as 10mm/mV x the scale the traces
+    // were actually drawn at — the display gain, or less on 12x1 when the
+    // waves had to be shrunk to fit their rows.
+    final scale = ClassicEcgGrid.amplitudeScale(
+      traces: traces,
+      reportType: reportType,
+      xMmPerSec: storage.xAxisScale,
+      valPerMv: EcgData.instance.valPerMv,
+    );
+    final mm = ClassicEcgGrid.mmPerMv * scale;
+    final yScale = mm == mm.roundToDouble() ? mm.toInt().toString() : mm.toString();
     return pw.SizedBox(
       height: _footerHeight,
       child: pw.Row(

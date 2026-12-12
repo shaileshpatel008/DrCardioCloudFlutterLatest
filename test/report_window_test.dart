@@ -89,4 +89,31 @@ void main() {
     expect(layout.cellMm, closeTo(layout.cellSeconds * 25, 1e-9), reason: '25mm/s fills the cell exactly');
     expect(layout.totalRows, 4);
   });
+
+  test('every layout puts its baselines on thick (5mm) grid lines', () {
+    for (final type in ['Simultaneous 4x3', 'Sequential 4x3', 'Simultaneous 6x2', 'Sequential 6x2', '12x1']) {
+      final layout = ClassicGridLayout.forReportType(type);
+      expect(layout.rowMm % 5, 0, reason: '$type rows');
+      expect(layout.baselineMm % 5, 0, reason: '$type baseline');
+      expect(layout.baselineMm, inExclusiveRange(0, layout.rowMm), reason: '$type baseline inside its row');
+    }
+    expect(ClassicGridLayout.forReportType('Simultaneous 6x2').baselineMm, 15);
+    expect(ClassicGridLayout.forReportType('12x1').rowMm, 10);
+  });
+
+  test('12x1 shrinks the amplitude until the tallest wave fits half a row', () {
+    const valPerMv = 100.0;
+    ReportTraces traces(double peakMv, double gain) => ReportTraces(
+          leads: List.generate(12, (_) => List.filled(5000, 0.0)..[100] = peakMv * valPerMv),
+          sampleRate: 500,
+          amplitudeScale: gain,
+        );
+    double scale(String type, ReportTraces t) => ClassicEcgGrid.amplitudeScale(traces: t, reportType: type, xMmPerSec: 25, valPerMv: valPerMv);
+    // 4x3 always keeps the display gain.
+    expect(scale('Simultaneous 4x3', traces(3, 1)), 1);
+    // 10mm rows: 1mV (calibration) needs 5mm/mV; a 2mV R wave needs 2.5mm/mV.
+    expect(scale('12x1', traces(0.5, 1)), 0.5);
+    expect(scale('12x1', traces(2, 1)), 0.25);
+    expect(scale('12x1', traces(2, 2)), 0.25);
+  });
 }
