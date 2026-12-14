@@ -33,7 +33,11 @@ class PdfReportService {
   static Future<File> generate(EcgRecordModel record) async {
     final storage = StorageService.instance;
     final doc = pw.Document();
-    final reportTypes = storage.reportTypes.isEmpty ? const ['Simultaneous 4x3'] : storage.reportTypes;
+    // One layout per report (Settings' radio choice). '12x1' is hidden for
+    // this release, so an older saved choice of it falls back to 4x3, and a
+    // saved multi-select list keeps only its first layout.
+    final saved = storage.reportTypes.where((t) => t != '12x1');
+    final reportTypes = [saved.isEmpty ? 'Simultaneous 4x3' : saved.first];
 
     // Play Store release: format picker is hidden (see settings_view.dart)
     // and every report is forced to Classic for now, regardless of any

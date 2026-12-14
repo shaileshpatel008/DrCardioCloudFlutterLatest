@@ -1,9 +1,12 @@
 import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../../../data/models/ecg_record_model.dart';
+import '../app_logger.dart';
 import '../ecg/ecg_data.dart';
 import '../ecg/lead_placement_checker.dart';
 
@@ -107,17 +110,36 @@ class PdfReportShared {
 
   /// Empty path, missing file, or an unreadable one all resolve to null —
   /// the caller treats null as "nothing to draw", not a placeholder.
-  static Future<pw.MemoryImage?> loadImage(String path) async {
+  /// Loads a user-supplied picture (patient photo/signature, doctor
+  /// signature, hospital logo). JPEGs go into the PDF as they are; anything
+  /// else (PNG, WebP, HEIC...) is decoded by the phone's own image decoder
+  /// and handed over as plain RGBA pixels. Passing those files straight to
+  /// the pdf package made it decode them with its pure-Dart decoder, which
+  /// turned some uploaded signatures into blocks of coloured noise.
+  static Future<pw.ImageProvider?> loadImage(String path) async {
     if (path.isEmpty) return null;
     final file = File(path);
     if (!await file.exists()) return null;
     try {
       final bytes = await file.readAsBytes();
-      return pw.MemoryImage(bytes);
-    } catch (_) {
+      if (_isJpeg(bytes)) return pw.MemoryImage(bytes);
+      final codec = await ui.instantiateImageCodec(bytes);
+      final frame = await codec.getNextFrame();
+      final image = frame.image;
+      final rgba = await image.toByteData(format: ui.ImageByteFormat.rawStraightRgba);
+      final width = image.width;
+      final height = image.height;
+      image.dispose();
+      codec.dispose();
+      if (rgba == null) return null;
+      return pw.RawImage(bytes: rgba.buffer.asUint8List(), width: width, height: height);
+    } catch (e, st) {
+      AppLogger.w('Could not load report image $path', e, st);
       return null;
     }
   }
+
+  static bool _isJpeg(Uint8List b) => b.length > 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF;
 
   static String formatDate(DateTime dt) {
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

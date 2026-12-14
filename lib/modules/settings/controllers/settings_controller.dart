@@ -37,8 +37,15 @@ class SettingsController extends GetxController {
   /// 4 entries ('Simultaneous 4x3', 'Sequential 4x3', 'Simultaneous 6x2',
   /// 'Sequential 6x2') and leaves '12x1' commented out even though
   /// `PdfGenerator.generate12x1ReportPage()` fully implements it — that one
-  /// is added back here rather than left hidden.
-  static const reportTypeOptions = ['Simultaneous 4x3', 'Sequential 4x3', 'Simultaneous 6x2', 'Sequential 6x2', '12x1'];
+  /// was added back here, and is hidden again for this release (code kept,
+  /// just not offered) — uncomment to restore.
+  static const reportTypeOptions = [
+    'Simultaneous 4x3',
+    'Sequential 4x3',
+    'Simultaneous 6x2',
+    'Sequential 6x2',
+    // '12x1',
+  ];
 
   final RxString filter = ''.obs;
   final RxString gain = ''.obs;
@@ -75,7 +82,10 @@ class SettingsController extends GetxController {
     longLead.value = longLeadOptions.contains(storage.longLead) ? storage.longLead : 'II';
     patientInfoFirst.value = storage.patientInfoFirst;
     final savedTypes = storage.reportTypes.where(reportTypeOptions.contains).toList();
-    reportTypes.assignAll(savedTypes.isEmpty ? ['Simultaneous 4x3'] : savedTypes);
+    // One report type at a time: an older multi-select choice keeps its
+    // first still-offered entry.
+    reportTypes.assignAll([savedTypes.isEmpty ? 'Simultaneous 4x3' : savedTypes.first]);
+    if (storage.reportTypes.length != 1 || storage.reportTypes.first != reportTypes.first) storage.reportTypes = [...reportTypes];
     reportFormat.value = ReportFormat.fromStorageKey(storage.reportFormat);
   }
 
@@ -117,19 +127,12 @@ class SettingsController extends GetxController {
     storage.longLead = value;
   }
 
-  /// A report with no selected type makes no sense, so unchecking the
-  /// last remaining one is a no-op — same effect as the original never
-  /// offering a way to end up with every checkbox off.
-  void toggleReportType(String type, bool selected) {
-    final updated = [...reportTypes];
-    if (selected) {
-      if (!updated.contains(type)) updated.add(type);
-    } else {
-      updated.remove(type);
-    }
-    if (updated.isEmpty) return;
-    reportTypes.assignAll(updated);
-    storage.reportTypes = updated;
+  /// Single choice (radio), not the original's multi-select checklist:
+  /// each report is generated in exactly one layout.
+  void setReportType(String type) {
+    if (!reportTypeOptions.contains(type)) return;
+    reportTypes.assignAll([type]);
+    storage.reportTypes = [type];
   }
 
   void setPatientInfoFirst(bool value) {

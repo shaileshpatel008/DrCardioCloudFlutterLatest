@@ -13,7 +13,12 @@ class HelpView extends GetView<HelpController> {
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
       children: [
         Text('Help', style: Theme.of(context).textTheme.headlineSmall),
-        const SizedBox(height: 18),
+        const SizedBox(height: 14),
+        // Port of `helpDialog()` (the old app's Help tab was just this
+        // Call/WhatsApp prompt). Kept first so support is one tap away
+        // without scrolling past the FAQ.
+        _SupportCard(controller: controller),
+        const SizedBox(height: 20),
         const _FaqSection('DEVICE & RECORDING'),
         const _FaqTile(
           question: 'The device won’t connect',
@@ -109,7 +114,7 @@ class HelpView extends GetView<HelpController> {
         ),
         const _FaqTile(
           question: 'How do I change the report layout?',
-          answer: 'In Settings › Report type, choose one or more layouts (4x3, 6x2 or 12x1) — one page is made for each. Long lead '
+          answer: 'In Settings › Report type, choose the layout: Simultaneous or Sequential, 4x3 or 6x2. Long lead '
               'sets which lead is shown in the long strip at the bottom of a 4x3 report.',
         ),
         const _FaqTile(
@@ -135,52 +140,6 @@ class HelpView extends GetView<HelpController> {
           ),
         ),
         const SizedBox(height: 10),
-        // Port of `helpDialog()` — the old app's Help tab was this
-        // Call/WhatsApp prompt on its own; here it sits alongside the FAQ
-        // content as a straightforward "still stuck? contact us" card.
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(color: Colors.white, border: Border.all(color: AppColors.border), borderRadius: BorderRadius.circular(16)),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Still stuck?', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
-              const SizedBox(height: 3),
-              const Text(
-                'Call or chat with our support team',
-                style: TextStyle(color: AppColors.muted, fontSize: 12.5, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: controller.callSupport,
-                      icon: const Icon(Icons.call_outlined, size: 18),
-                      label: const Text('Call'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.brandRed,
-                        side: const BorderSide(color: AppColors.brandRed),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: controller.chatOnWhatsApp,
-                      icon: const Icon(Icons.chat_outlined, size: 18),
-                      label: const Text('WhatsApp'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF25D366),
-                        side: const BorderSide(color: Color(0xFF25D366)),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
         const SizedBox(height: 16),
         const Text(
           'Kavitul Technologies Pvt. Ltd.\nsupport@drcardio.in',
@@ -229,6 +188,62 @@ class _FaqSection extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(2, 0, 0, 8),
       child: Text(title, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.1, color: AppColors.muted2)),
+    );
+  }
+}
+
+class _SupportCard extends StatelessWidget {
+  const _SupportCard({required this.controller});
+  final HelpController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(color: Colors.white, border: Border.all(color: AppColors.border), borderRadius: BorderRadius.circular(16)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.support_agent, color: AppColors.brandRed, size: 22),
+              SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Need help?', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
+                    SizedBox(height: 2),
+                    Text('Call or chat with our support team', style: TextStyle(color: AppColors.muted, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: controller.callSupport,
+                  icon: const Icon(Icons.call, size: 18),
+                  label: const Text('Call'),
+                  style: FilledButton.styleFrom(backgroundColor: AppColors.brandRed, foregroundColor: Colors.white),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: controller.chatOnWhatsApp,
+                  icon: const Icon(Icons.chat, size: 18),
+                  label: const Text('WhatsApp'),
+                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF1FAF5A), foregroundColor: Colors.white),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

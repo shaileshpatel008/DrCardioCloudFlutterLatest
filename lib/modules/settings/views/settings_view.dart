@@ -229,7 +229,7 @@ class _ReportTypeRow extends StatelessWidget {
           leading: const _IconChip(Icons.picture_as_pdf_outlined),
           title: const Text('Report type', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
           subtitle: Text(
-            '${controller.reportTypes.length} selected · ${controller.reportTypes.join(', ')}',
+            controller.reportTypes.isEmpty ? '-' : controller.reportTypes.first,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 11.5, color: AppColors.muted2, fontWeight: FontWeight.w600),
@@ -263,21 +263,27 @@ class _ReportTypeRow extends StatelessWidget {
               const Text('Report Type', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
               const SizedBox(height: 4),
               const Text(
-                'Generate one PDF page per selected layout',
+                'Layout of the ECG report PDF',
                 style: TextStyle(color: AppColors.muted, fontSize: 12, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 6),
-              Obx(() => Column(
-                    children: SettingsController.reportTypeOptions
-                        .map((type) => CheckboxListTile(
-                              value: controller.reportTypes.contains(type),
-                              onChanged: (v) => controller.toggleReportType(type, v ?? false),
-                              title: Text(type, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                              activeColor: AppColors.brandRed,
-                              controlAffinity: ListTileControlAffinity.leading,
-                              contentPadding: EdgeInsets.zero,
-                            ))
-                        .toList(),
+              Obx(() => RadioGroup<String>(
+                    groupValue: controller.reportTypes.isEmpty ? null : controller.reportTypes.first,
+                    onChanged: (v) {
+                      if (v == null) return;
+                      controller.setReportType(v);
+                      Navigator.pop(sheetContext);
+                    },
+                    child: Column(
+                      children: SettingsController.reportTypeOptions
+                          .map((type) => RadioListTile<String>(
+                                value: type,
+                                title: Text(type, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                                activeColor: AppColors.brandRed,
+                                contentPadding: EdgeInsets.zero,
+                              ))
+                          .toList(),
+                    ),
                   )),
             ],
           ),

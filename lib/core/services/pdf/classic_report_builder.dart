@@ -36,10 +36,10 @@ class ClassicReportBuilder {
     EcgRecordModel record,
     StorageService storage,
     List<String> reportTypes,
-    pw.MemoryImage? patientPhoto,
-    pw.MemoryImage? patientSignature,
-    pw.MemoryImage? doctorSignature,
-    pw.MemoryImage? hospitalLogo,
+    pw.ImageProvider? patientPhoto,
+    pw.ImageProvider? patientSignature,
+    pw.ImageProvider? doctorSignature,
+    pw.ImageProvider? hospitalLogo,
   ) {
     final traces = ReportTraces.fromRecord(record);
     for (final reportType in reportTypes) {
@@ -78,7 +78,7 @@ class ClassicReportBuilder {
 
   /// Hospital logo (from My Profile; nothing if none) with the hospital
   /// name, doctor and address beside it.
-  static pw.Widget _buildLetterhead(StorageService storage, EcgRecordModel record, pw.MemoryImage? hospitalLogo) {
+  static pw.Widget _buildLetterhead(StorageService storage, EcgRecordModel record, pw.ImageProvider? hospitalLogo) {
     final doctorName = storage.doctorName.isEmpty ? storage.userName : storage.doctorName;
     final doctorLine = [doctorName, storage.doctorContactNo, storage.doctorEmail].where((s) => s.isNotEmpty).join('   |   ');
     // Lead interchange (electrode swap) detection is hidden for this release — uncomment to restore.
@@ -116,7 +116,7 @@ class ClassicReportBuilder {
                 crossAxisAlignment: pw.CrossAxisAlignment.end,
                 mainAxisAlignment: pw.MainAxisAlignment.center,
                 children: [
-                  pw.Text('12-Lead ECG Report', style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfReportShared.inkColor)),
+                  pw.Text('12 Channel ECG Report', style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfReportShared.inkColor)),
                   pw.Text('Acquired: ${PdfReportShared.formatDate(record.dateTime)}', style: pw.TextStyle(fontSize: 8, color: PdfReportShared.mutedColor)),
                   // if (warning != null) ... the swap-warning chip, hidden with the line above:
                   /*
@@ -147,23 +147,37 @@ class ClassicReportBuilder {
     );
   }
 
-  static pw.Widget _buildInfoBox(EcgRecordModel record, pw.MemoryImage? patientPhoto, pw.MemoryImage? patientSignature, pw.MemoryImage? doctorSignature) {
+  static pw.Widget _buildInfoBox(EcgRecordModel record, pw.ImageProvider? patientPhoto, pw.ImageProvider? patientSignature, pw.ImageProvider? doctorSignature) {
     final medications = record.patient.medications.trim();
     final comments = record.patient.comments.trim();
     final params = PdfReportShared.analysisItems(record);
     final text = pw.TextStyle(fontSize: 7.8, color: PdfReportShared.inkColor);
     final hasSignature = doctorSignature != null || patientSignature != null;
 
-    pw.Widget cell(String title, pw.Widget content, {bool last = false}) => pw.Expanded(
+    pw.Widget cell(String title, pw.Widget content, {bool last = false, String? note}) => pw.Expanded(
           child: pw.Container(
             height: _infoBoxHeight,
-            padding: const pw.EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            padding: const pw.EdgeInsets.symmetric(horizontal: 9, vertical: 4),
             decoration: pw.BoxDecoration(border: last ? null : pw.Border(right: pw.BorderSide(color: _blueFaint, width: 0.8))),
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                pw.Text(title, style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, color: _blue)),
-                pw.SizedBox(height: 2),
+                pw.Row(
+                  crossAxisAlignment: pw.CrossAxisAlignment.center,
+                  children: [
+                    pw.Text(title, style: pw.TextStyle(fontSize: 7.5, fontWeight: pw.FontWeight.bold, color: _blue)),
+                    // Small bracketed caveat beside the title, wrapping to
+                    // two lines when the signature column narrows the cell.
+                    if (note != null)
+                      pw.Expanded(
+                        child: pw.Padding(
+                          padding: const pw.EdgeInsets.only(left: 4),
+                          child: pw.Text('($note)', maxLines: 2, style: pw.TextStyle(fontSize: 5.2, color: PdfReportShared.mutedColor)),
+                        ),
+                      ),
+                  ],
+                ),
+                pw.SizedBox(height: note != null ? 1 : 2),
                 content,
               ],
             ),
@@ -220,6 +234,7 @@ class ClassicReportBuilder {
           ),
           cell(
             last: !hasSignature,
+            note: 'Software calculated values. To be verified manually',
             'ECG PARAMETERS',
             params.isEmpty
                 ? pw.Text('-', style: pw.TextStyle(fontSize: 7.8, color: PdfReportShared.mutedColor))
@@ -258,7 +273,7 @@ class ClassicReportBuilder {
     );
   }
 
-  static pw.Widget _signatureSlot(pw.MemoryImage image, String label) {
+  static pw.Widget _signatureSlot(pw.ImageProvider image, String label) {
     return pw.Column(
       children: [
         pw.SizedBox(height: 26, child: pw.Image(image, fit: pw.BoxFit.contain)),
@@ -296,7 +311,6 @@ class ClassicReportBuilder {
               mainAxisAlignment: pw.MainAxisAlignment.center,
               children: [
                 pw.Text('To be Finally Confirmed by the doctor', textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 7.5, color: PdfReportShared.inkColor)),
-                pw.Text('Software calculated values. To be verified manually', textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: 6.5, color: PdfReportShared.mutedColor)),
               ],
             ),
           ),

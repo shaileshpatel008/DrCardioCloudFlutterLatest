@@ -87,6 +87,7 @@ class EcgEngine {
           }
         }
         ecg.sampleDataCount++;
+        if (ecg.sampleDataCount == ecg.sampleDataLength) _replayBaselineSamples(gain);
         continue;
       }
 
@@ -97,6 +98,21 @@ class EcgEngine {
       }
     }
     if (sampleCount > 0) revision.value++;
+  }
+
+  /// The first [EcgData.sampleDataLength] samples (3s) only set the DC
+  /// baseline in the original and were then discarded, so the review
+  /// slider ran 3-4s short of the recording timer. Once the baseline is
+  /// known they're fed through the normal path instead, so the chart, the
+  /// slider and the saved recording start when Start was pressed.
+  void _replayBaselineSamples(double gain) {
+    final ecg = EcgData.instance;
+    for (var i = 0; i < ecg.sampleDataLength && ecg.rawDataCount < ecg.rawData.length; i++) {
+      final channels = List<double>.generate(EcgData.noOfChannels, (ch) => ecg.sampleData[ch][i] * gain);
+      ecg.rawData[ecg.rawDataCount] = channels;
+      _addEntry(ecg.rawDataCount, channels, gain);
+      ecg.rawDataCount++;
+    }
   }
 
   void _addEntry(int x, List<double> channels, double gain) {

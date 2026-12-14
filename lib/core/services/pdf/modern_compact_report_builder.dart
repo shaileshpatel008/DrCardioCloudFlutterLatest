@@ -35,8 +35,8 @@ class ModernCompactReportBuilder {
     EcgRecordModel record,
     StorageService storage,
     List<String> reportTypes,
-    pw.MemoryImage? photoImage,
-    pw.MemoryImage? signatureImage,
+    pw.ImageProvider? photoImage,
+    pw.ImageProvider? signatureImage,
   ) {
     doc.addPage(
       pw.MultiPage(
@@ -52,7 +52,7 @@ class ModernCompactReportBuilder {
     );
   }
 
-  static pw.Widget _buildPage(EcgRecordModel record, StorageService storage, String reportType, pw.MemoryImage? signatureImage) {
+  static pw.Widget _buildPage(EcgRecordModel record, StorageService storage, String reportType, pw.ImageProvider? signatureImage) {
     return pw.SizedBox(
       width: _pageWidth,
       height: _pageHeight,
@@ -67,7 +67,7 @@ class ModernCompactReportBuilder {
     );
   }
 
-  static pw.Widget _buildSidebar(EcgRecordModel record, pw.MemoryImage? signatureImage) {
+  static pw.Widget _buildSidebar(EcgRecordModel record, pw.ImageProvider? signatureImage) {
     final params = PdfReportShared.analysisItems(record);
     final sideParams = params.where((e) => e.key != 'HR').toList();
     final hrMatches = params.where((e) => e.key == 'HR');

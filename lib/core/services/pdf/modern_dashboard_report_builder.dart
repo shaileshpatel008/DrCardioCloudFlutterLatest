@@ -32,8 +32,8 @@ class ModernDashboardReportBuilder {
     EcgRecordModel record,
     StorageService storage,
     List<String> reportTypes,
-    pw.MemoryImage? photoImage,
-    pw.MemoryImage? signatureImage,
+    pw.ImageProvider? photoImage,
+    pw.ImageProvider? signatureImage,
   ) {
     doc.addPage(
       pw.MultiPage(
@@ -67,7 +67,7 @@ class ModernDashboardReportBuilder {
   static const _footerHeight = 9.0;
   static const _warningBannerHeight = 18.0;
 
-  static pw.Widget _buildPage(EcgRecordModel record, StorageService storage, String reportType, pw.MemoryImage? signatureImage) {
+  static pw.Widget _buildPage(EcgRecordModel record, StorageService storage, String reportType, pw.ImageProvider? signatureImage) {
     final simultaneous = reportType.startsWith('Simultaneous');
     final (columns, rowsPerColumn) = PdfReportShared.gridShape(reportType);
     final params = PdfReportShared.analysisItems(record);
@@ -320,7 +320,7 @@ class ModernDashboardReportBuilder {
     );
   }
 
-  static pw.Widget _buildSignatureBox(pw.MemoryImage? signatureImage) {
+  static pw.Widget _buildSignatureBox(pw.ImageProvider? signatureImage) {
     return pw.Container(
       width: 160,
       decoration: pw.BoxDecoration(color: PdfColor.fromHex('#F6F4F1'), borderRadius: pw.BorderRadius.circular(8)),

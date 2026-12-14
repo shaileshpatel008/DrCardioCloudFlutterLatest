@@ -23,8 +23,8 @@ class ModernCleanReportBuilder {
     EcgRecordModel record,
     StorageService storage,
     List<String> reportTypes,
-    pw.MemoryImage? photoImage,
-    pw.MemoryImage? signatureImage,
+    pw.ImageProvider? photoImage,
+    pw.ImageProvider? signatureImage,
   ) {
     doc.addPage(
       pw.MultiPage(
@@ -57,8 +57,8 @@ class ModernCleanReportBuilder {
     EcgRecordModel record,
     StorageService storage,
     String reportType,
-    pw.MemoryImage? photoImage,
-    pw.MemoryImage? signatureImage,
+    pw.ImageProvider? photoImage,
+    pw.ImageProvider? signatureImage,
   ) {
     final simultaneous = reportType.startsWith('Simultaneous');
     final (columns, rowsPerColumn) = PdfReportShared.gridShape(reportType);
@@ -126,7 +126,7 @@ class ModernCleanReportBuilder {
             pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.end,
               children: [
-                pw.Text('12-Lead ECG Report', style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfReportShared.inkColor)),
+                pw.Text('12 Channel ECG Report', style: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfReportShared.inkColor)),
                 pw.Text('Acquired: ${PdfReportShared.formatDate(record.dateTime)}', style: pw.TextStyle(fontSize: 8, color: PdfReportShared.mutedColor)),
               ],
             ),
@@ -153,7 +153,7 @@ class ModernCleanReportBuilder {
         ),
       );
 
-  static pw.Widget _buildPatientInfoTable(EcgRecordModel record, pw.MemoryImage? photoImage) {
+  static pw.Widget _buildPatientInfoTable(EcgRecordModel record, pw.ImageProvider? photoImage) {
     return pw.Container(
       padding: const pw.EdgeInsets.all(10),
       decoration: pw.BoxDecoration(border: pw.Border.all(color: PdfReportShared.borderColor), borderRadius: pw.BorderRadius.circular(6)),
@@ -236,7 +236,7 @@ class ModernCleanReportBuilder {
     );
   }
 
-  static pw.Widget _buildSignatureBlock(pw.MemoryImage signatureImage) {
+  static pw.Widget _buildSignatureBlock(pw.ImageProvider signatureImage) {
     return pw.Row(
       mainAxisAlignment: pw.MainAxisAlignment.end,
       children: [
