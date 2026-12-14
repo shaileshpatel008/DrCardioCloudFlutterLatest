@@ -34,16 +34,22 @@ class HomeController extends GetxController with WidgetsBindingObserver {
   final RxInt tabIndex = 0.obs;
   final RxInt pendingSyncCount = 0.obs;
 
-  /// Newest 5 for the dashboard's "Recent Reports" section — the full
-  /// list lives on the Reports tab, reached via "View All". Same
-  /// exclusive online/offline source switch as `ReportsController`
-  /// (online -> account/server history; offline -> this device's own
-  /// saved recordings), so this preview always matches what "View All"
-  /// would actually show instead of a locals-only preview linking to a
-  /// screen that might currently be showing something else entirely.
-  static const _recentLimit = 5;
+  /// Home's "Reports" section: up to [_recentLimit] reports, online and
+  /// offline together. Reports saved on this phone that haven't reached
+  /// the server yet ([recentRecords] — pending, failed or saved offline)
+  /// come first, each with its own Sync button; then the account's server
+  /// history ([recentCloudRecords]) fills the rest. Offline (or if the
+  /// server list can't be loaded) every report saved on this phone is
+  /// shown instead, synced ones included, so the section is never empty
+  /// just because there's no signal.
+  static const _recentLimit = 20;
   final RxList<EcgRecordModel> recentRecords = <EcgRecordModel>[].obs;
   final RxList<RemoteReportModel> recentCloudRecords = <RemoteReportModel>[].obs;
+
+  /// Local record ids with an upload in flight (per-row spinner), and
+  /// whether "Sync all" is running.
+  final RxSet<String> syncingIds = <String>{}.obs;
+  final RxBool isSyncingAll = false.obs;
 
   /// Port of `MainActivity`'s "ECG Left" plan-count badge
   /// (`layout_plan_count`/`tvCount`), seeded from whatever `login()` last
@@ -113,18 +119,82 @@ class HomeController extends GetxController with WidgetsBindingObserver {
   }
 
   Future<void> _refreshRecentRecords() async {
+    // Already newest-first (EcgLocalDataSource.all() orders by
+    // date_time DESC).
+    final local = await _ecgRepository.allRecords();
+    pendingSyncCount.value = local.where((r) => r.syncStatus != SyncStatus.synced).length;
     if (connectivity.isOnline.value) {
       try {
         final remote = await _ecgRepository.fetchRemoteReports();
-        recentCloudRecords.assignAll(remote.take(_recentLimit));
+        final unsynced = local.where((r) => r.syncStatus != SyncStatus.synced).take(_recentLimit).toList();
+        recentRecords.assignAll(unsynced);
+        recentCloudRecords.assignAll(remote.take(_recentLimit - unsynced.length));
+        return;
       } catch (e, st) {
         AppLogger.w('Could not load recent cloud reports for dashboard', e, st);
       }
-    } else {
-      // Already newest-first (EcgLocalDataSource.all() orders by
-      // date_time DESC) — just take the top few.
-      final all = await _ecgRepository.allRecords();
-      recentRecords.assignAll(all.take(_recentLimit));
+    }
+    recentCloudRecords.clear();
+    recentRecords.assignAll(local.take(_recentLimit));
+  }
+
+  /// Pull-to-refresh / after a sync.
+  Future<void> refreshReports() => _refreshRecentRecords();
+
+  /// Uploads one report saved on this phone, showing the server's answer.
+  Future<void> syncRecord(EcgRecordModel record) async {
+    if (!connectivity.isOnline.value) {
+      AppToast.warning('Connect to the internet to sync this report.', title: 'Offline');
+      return;
+    }
+    if (syncingIds.contains(record.id)) return;
+    syncingIds.add(record.id);
+    try {
+      final outcome = await _ecgRepository.syncOne(record);
+      if (outcome.alreadyUploaded) {
+        AppToast.info(outcome.message!);
+      } else if (outcome.success) {
+        AppToast.success('Report synced.');
+      } else {
+        AppToast.error(outcome.message ?? 'Could not upload this report.', title: 'Sync failed');
+      }
+    } finally {
+      syncingIds.remove(record.id);
+      await _refreshRecentRecords();
+    }
+  }
+
+  /// Uploads every report on this phone that isn't on the server yet.
+  Future<void> syncAll() async {
+    if (!connectivity.isOnline.value) {
+      AppToast.warning('Connect to the internet to sync your reports.', title: 'Offline');
+      return;
+    }
+    if (isSyncingAll.value) return;
+    isSyncingAll.value = true;
+    var synced = 0;
+    String? lastFailure;
+    try {
+      final queue = await _ecgRepository.pendingUploads();
+      for (final record in queue) {
+        if (!connectivity.isOnline.value) break;
+        syncingIds.add(record.id);
+        final outcome = await _ecgRepository.syncOne(record);
+        syncingIds.remove(record.id);
+        if (outcome.success) {
+          synced++;
+        } else {
+          lastFailure = outcome.message;
+        }
+      }
+    } finally {
+      isSyncingAll.value = false;
+      await _refreshRecentRecords();
+    }
+    if (lastFailure != null) {
+      AppToast.error(lastFailure, title: 'Some reports did not sync');
+    } else if (synced > 0) {
+      AppToast.success('$synced report${synced == 1 ? '' : 's'} synced.');
     }
   }
 

@@ -20,9 +20,18 @@ class MyProfileController extends GetxController {
 
   /// Printed on every report: the logo replaces the Dr.Cardio logo, the
   /// signature fills the "Doctor's Signature" box. Kept as files in the
-  /// app's own storage; saved to settings with the rest on [save].
+  /// app's own storage and saved to settings the moment they change — they
+  /// used to wait for "Save Changes", so leaving with Back after adding a
+  /// signature silently dropped it and reports came out without one.
   late final RxString hospitalLogoPath = storage.hospitalLogoPath.obs;
   late final RxString doctorSignaturePath = storage.doctorSignaturePath.obs;
+
+  @override
+  void onInit() {
+    super.onInit();
+    ever(hospitalLogoPath, (String v) => storage.hospitalLogoPath = v);
+    ever(doctorSignaturePath, (String v) => storage.doctorSignaturePath = v);
+  }
 
   final RxBool isSaving = false.obs;
 

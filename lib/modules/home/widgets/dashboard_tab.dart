@@ -13,7 +13,7 @@ import '../controllers/home_controller.dart';
 import 'ripple_pulse.dart';
 
 /// The "New ECG" dashboard tab: device-connection card + primary CTA +
-/// a Recent Reports preview.
+/// a Reports preview.
 ///
 /// Per the approved redesign, the device-status card is now a calm,
 /// neutral white card in BOTH connected and disconnected states — the
@@ -251,32 +251,10 @@ class DashboardTab extends GetView<HomeController> {
             ),
           ),
           const SizedBox(height: 20),
-          Obx(() {
-            final pending = controller.pendingSyncCount.value;
-            if (pending == 0) return const SizedBox.shrink();
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 20),
-              child: Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(color: AppColors.pendingBg, borderRadius: BorderRadius.circular(14)),
-                child: Row(
-                  children: [
-                    const Icon(Icons.cloud_upload_outlined, color: AppColors.pending, size: 20),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text('$pending recording${pending == 1 ? '' : 's'} waiting to sync',
-                          style: const TextStyle(color: AppColors.pending, fontWeight: FontWeight.w700, fontSize: 13)),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('RECENT REPORTS',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.muted2, letterSpacing: 0.4)),
+              const Text('REPORTS', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.muted2, letterSpacing: 0.4)),
               TextButton(
                 onPressed: controller.viewAllReports,
                 style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 0)),
@@ -291,41 +269,84 @@ class DashboardTab extends GetView<HomeController> {
             ],
           ),
           const SizedBox(height: 10),
+          // Reports saved on this phone that aren't on the server yet, with
+          // one tap to upload them all.
           Obx(() {
-            // Same exclusive online/offline source as the Reports tab —
-            // online previews the account's server history, offline
-            // previews this device's own saved recordings, never both.
-            if (controller.connectivity.isOnline.value) {
-              final recent = controller.recentCloudRecords;
-              if (recent.isEmpty) {
-                return const _EmptyRecentReports(message: 'No reports found for your account yet.');
-              }
-              return Column(
-                children: [
-                  for (final report in recent) ...[
-                    CloudReportTile(
-                      report: report,
-                      onTap: () => Get.toNamed(
-                        AppRoutes.pdfViewer,
-                        arguments: RemotePdfArgs(url: report.documentPath, fileName: '${report.documentName}.pdf'),
+            final pending = controller.pendingSyncCount.value;
+            if (pending == 0) return const SizedBox.shrink();
+            final online = controller.connectivity.isOnline.value;
+            final syncing = controller.isSyncingAll.value;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+                decoration: BoxDecoration(color: AppColors.pendingBg, borderRadius: BorderRadius.circular(14)),
+                child: Row(
+                  children: [
+                    Icon(online ? Icons.cloud_upload_outlined : Icons.cloud_off_outlined, color: AppColors.pending, size: 20),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('$pending report${pending == 1 ? '' : 's'} not synced',
+                              style: const TextStyle(color: AppColors.pending, fontWeight: FontWeight.w800, fontSize: 13)),
+                          Text(online ? 'Saved on this phone only' : 'Will sync when you are back online',
+                              style: TextStyle(color: AppColors.pending.withValues(alpha: 0.8), fontWeight: FontWeight.w600, fontSize: 11.5)),
+                        ],
                       ),
-                      onAssign: () => controller.sendToReporting(report.ecgRecordId),
-                      assigningIds: controller.sendingIds,
                     ),
-                    const SizedBox(height: 10),
+                    if (online)
+                      FilledButton.icon(
+                        onPressed: syncing ? null : controller.syncAll,
+                        icon: syncing
+                            ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                            : const Icon(Icons.sync, size: 16),
+                        label: Text(syncing ? 'Syncing' : 'Sync all'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.pending,
+                          foregroundColor: Colors.white,
+                          disabledBackgroundColor: AppColors.pending.withValues(alpha: 0.6),
+                          disabledForegroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          minimumSize: const Size(0, 34),
+                          textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800),
+                        ),
+                      ),
                   ],
-                ],
+                ),
+              ),
+            );
+          }),
+          Obx(() {
+            final local = controller.recentRecords;
+            final cloud = controller.recentCloudRecords;
+            if (local.isEmpty && cloud.isEmpty) {
+              return _EmptyRecentReports(
+                message: controller.connectivity.isOnline.value ? 'No reports found for your account yet.' : 'Your saved ECGs will show up here.',
               );
             }
-
-            final recent = controller.recentRecords;
-            if (recent.isEmpty) {
-              return const _EmptyRecentReports(message: 'Your saved ECGs will show up here.');
-            }
+            final syncing = controller.syncingIds.toSet();
             return Column(
               children: [
-                for (final record in recent) ...[
-                  ReportTile(record: record),
+                for (final record in local) ...[
+                  ReportTile(
+                    record: record,
+                    onSync: () => controller.syncRecord(record),
+                    isSyncing: syncing.contains(record.id),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                for (final report in cloud) ...[
+                  CloudReportTile(
+                    report: report,
+                    onTap: () => Get.toNamed(
+                      AppRoutes.pdfViewer,
+                      arguments: RemotePdfArgs(url: report.documentPath, fileName: '${report.documentName}.pdf'),
+                    ),
+                    onAssign: () => controller.sendToReporting(report.ecgRecordId),
+                    assigningIds: controller.sendingIds,
+                  ),
                   const SizedBox(height: 10),
                 ],
               ],

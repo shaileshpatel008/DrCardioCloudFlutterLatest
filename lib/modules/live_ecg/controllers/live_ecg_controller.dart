@@ -23,6 +23,7 @@ import '../../../data/models/patient_model.dart';
 import '../../../data/repositories/ecg_repository.dart';
 import '../../../routes/app_routes.dart';
 import '../../../theme/app_colors.dart';
+import '../../home/controllers/home_controller.dart';
 import '../../settings/controllers/settings_controller.dart';
 import 'package:flutter/foundation.dart';
 
@@ -423,6 +424,9 @@ class LiveEcgController extends GetxController {
       // same as the original, which always writes the PDF/dat/csv first
       // and opens the viewer regardless of connectivity or upload result.
       await _repository.syncPendingQueue();
+      // Home stays alive underneath; update its Reports list (and the
+      // "not synced" count) so the new report is there on the way back.
+      if (Get.isRegistered<HomeController>()) unawaited(Get.find<HomeController>().refreshReports());
       // Port of `NewEcgActivity.generateReport()` -> `openGeneratedPDF()`:
       // the original opens the just-written PDF straight from disk rather
       // than returning to the main screen, and does this unconditionally

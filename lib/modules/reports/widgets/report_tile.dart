@@ -10,8 +10,13 @@ import '../../../theme/app_colors.dart';
 /// list and Home's "Recent Reports" preview, so both stay visually
 /// identical without duplicating this markup.
 class ReportTile extends StatelessWidget {
-  const ReportTile({super.key, required this.record, this.onShare});
+  const ReportTile({super.key, required this.record, this.onShare, this.onSync, this.isSyncing = false});
   final EcgRecordModel record;
+
+  /// Shown (as a cloud-upload button) only for a report that isn't on the
+  /// server yet; null hides it.
+  final VoidCallback? onSync;
+  final bool isSyncing;
 
   /// Port of `ReportActivity`'s per-report "Share" action
   /// (`downloadAndSharePDF`) — null hides the share button entirely
@@ -56,6 +61,24 @@ class ReportTile extends StatelessWidget {
                 ),
               ),
               _StatusBadge(status: record.syncStatus),
+              if (onSync != null && record.syncStatus != SyncStatus.synced) ...[
+                const SizedBox(width: 6),
+                SizedBox(
+                  width: 30,
+                  height: 30,
+                  child: isSyncing
+                      ? const Padding(
+                          padding: EdgeInsets.all(7),
+                          child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.brandRed),
+                        )
+                      : IconButton(
+                          onPressed: onSync,
+                          icon: const Icon(Icons.cloud_upload_outlined, size: 19, color: AppColors.brandRed),
+                          tooltip: 'Sync now',
+                          padding: EdgeInsets.zero,
+                        ),
+                ),
+              ],
               if (onShare != null) ...[
                 const SizedBox(width: 2),
                 IconButton(
