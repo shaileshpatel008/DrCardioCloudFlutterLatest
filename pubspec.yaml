@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.0+20
+version: 1.0.0+21
 
 environment:
   sdk: ^3.5.4
@@ -85,6 +85,8 @@ dependencies:
   # Patient photo (camera/gallery) and signature capture.
   image_picker: ^1.2.3
   signature: ^6.4.0
+  # Signatures are rasterised to PNG on the CPU (see SignaturePadSheet).
+  image: ^4.5.4
 
   # App-wide Nunito font, fetched from Google Fonts at runtime (see
   # AppTheme) rather than bundled as a local asset.

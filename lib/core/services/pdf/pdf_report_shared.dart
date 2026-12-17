@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:image/image.dart' as im;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
@@ -111,11 +112,10 @@ class PdfReportShared {
   /// Empty path, missing file, or an unreadable one all resolve to null —
   /// the caller treats null as "nothing to draw", not a placeholder.
   /// Loads a user-supplied picture (patient photo/signature, doctor
-  /// signature, hospital logo). JPEGs go into the PDF as they are; anything
-  /// else (PNG, WebP, HEIC...) is decoded by the phone's own image decoder
-  /// and handed over as plain RGBA pixels. Passing those files straight to
-  /// the pdf package made it decode them with its pure-Dart decoder, which
-  /// turned some uploaded signatures into blocks of coloured noise.
+  /// signature, hospital logo). JPEGs go into the PDF as they are; PNG and
+  /// the other formats the `image` package reads are decoded on the CPU;
+  /// anything else (e.g. HEIC from the gallery) falls back to the phone's
+  /// own decoder. Returns null (no slot on the report) if it can't be read.
   static Future<pw.ImageProvider?> loadImage(String path) async {
     if (path.isEmpty) return null;
     final file = File(path);
@@ -123,6 +123,8 @@ class PdfReportShared {
     try {
       final bytes = await file.readAsBytes();
       if (_isJpeg(bytes)) return pw.MemoryImage(bytes);
+      final decoded = im.decodeImage(bytes);
+      if (decoded != null) return pw.ImageImage(decoded);
       final codec = await ui.instantiateImageCodec(bytes);
       final frame = await codec.getNextFrame();
       final image = frame.image;

@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as im;
 import 'package:signature/signature.dart';
 
 import '../../theme/app_colors.dart';
@@ -54,7 +55,7 @@ class _SignaturePadSheetState extends State<SignaturePadSheet> {
       Navigator.pop(context);
       return;
     }
-    final bytes = await _padController.toPngBytes();
+    final bytes = SignatureRaster.toPng(_padController.pointsToStrokes(1), strokeWidth: _padController.penStrokeWidth);
     if (bytes != null) await widget.onSave(bytes);
     if (mounted) Navigator.pop(context);
   }
@@ -126,5 +127,64 @@ class _SignaturePadSheetState extends State<SignaturePadSheet> {
         ),
       ),
     );
+  }
+}
+
+/// Turns the pad's strokes into a PNG on the CPU with the `image` package.
+///
+/// The `signature` package's own `toPngBytes()` renders through the GPU
+/// (`Picture.toImage` + `toByteData`); on Android with the Impeller renderer
+/// that read-back intermittently returned uninitialised memory, so a
+/// signature — typically the first one after opening the app — was saved
+/// as a block of coloured noise and printed that way on the report.
+class SignatureRaster {
+  SignatureRaster._();
+
+  /// Pixels per logical pixel, so the printed signature stays sharp.
+  static const int _scale = 3;
+  static final im.Color _ink = im.ColorRgba8(0x20, 0x1F, 0x1E, 255);
+  static final im.Color _paper = im.ColorRgba8(255, 255, 255, 255);
+
+  static Uint8List? toPng(List<List<Point>> strokes, {required double strokeWidth}) {
+    final points = [for (final s in strokes) ...s];
+    if (points.isEmpty) return null;
+
+    var minX = points.first.offset.dx, maxX = minX;
+    var minY = points.first.offset.dy, maxY = minY;
+    for (final p in points) {
+      if (p.offset.dx < minX) minX = p.offset.dx;
+      if (p.offset.dx > maxX) maxX = p.offset.dx;
+      if (p.offset.dy < minY) minY = p.offset.dy;
+      if (p.offset.dy > maxY) maxY = p.offset.dy;
+    }
+    final pad = strokeWidth * 2;
+    // Drawn at twice the output size without anti-aliasing, then averaged
+    // down: the image package's own anti-aliased thick lines have ragged
+    // edges.
+    const ss = _scale * 2;
+    final width = ((maxX - minX + 2 * pad) * ss).ceil().clamp(2, 8000);
+    final height = ((maxY - minY + 2 * pad) * ss).ceil().clamp(2, 8000);
+
+    final canvas = im.Image(width: width, height: height, numChannels: 4);
+    im.fill(canvas, color: _paper);
+
+    final thickness = strokeWidth * ss;
+    final radius = (thickness / 2).round();
+    int x(Point p) => ((p.offset.dx - minX + pad) * ss).round();
+    int y(Point p) => ((p.offset.dy - minY + pad) * ss).round();
+
+    for (final stroke in strokes) {
+      for (var i = 0; i < stroke.length; i++) {
+        final p = stroke[i];
+        // Round caps and joins (and a lone tap): a dot at every point.
+        im.fillCircle(canvas, x: x(p), y: y(p), radius: radius, color: _ink);
+        if (i > 0) {
+          final q = stroke[i - 1];
+          im.drawLine(canvas, x1: x(q), y1: y(q), x2: x(p), y2: y(p), color: _ink, thickness: thickness);
+        }
+      }
+    }
+    final image = im.copyResize(canvas, width: width ~/ 2, height: height ~/ 2, interpolation: im.Interpolation.average);
+    return im.encodePng(image);
   }
 }
