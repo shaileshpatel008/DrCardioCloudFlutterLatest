@@ -53,9 +53,9 @@ class CloudReportTile extends StatelessWidget {
               Row(
                 children: [
                   Container(
-                    width: 52,
-                    height: 34,
-                    decoration: BoxDecoration(color: AppColors.brandRedTint, borderRadius: BorderRadius.circular(9)),
+                    width: 64,
+                    height: 42,
+                    decoration: BoxDecoration(color: AppColors.brandRedTint, borderRadius: BorderRadius.circular(10)),
                     child: const Icon(Icons.cloud_outlined, color: AppColors.brandRed, size: 18),
                   ),
                   const SizedBox(width: 12),

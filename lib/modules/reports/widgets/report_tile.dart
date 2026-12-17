@@ -40,11 +40,18 @@ class ReportTile extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Container(
-                width: 52,
-                height: 34,
-                decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(9)),
-                child: CustomPaint(painter: _MiniTracePainter(record.leadData.isNotEmpty ? record.leadData[1] : const [])),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  width: 64,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: _paper,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: _gridMajor.withValues(alpha: 0.6), width: 0.8),
+                  ),
+                  child: CustomPaint(painter: _MiniTracePainter(record.leadData.length > 1 ? record.leadData[1] : const [])),
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -133,31 +140,91 @@ class _StatusBadge extends StatelessWidget {
   }
 }
 
+const _paper = Color(0xFFFFF6F8);
+const _gridMinor = Color(0xFFFBDDE6);
+const _gridMajor = Color(0xFFF2A7BD);
+const _trace = Color(0xFF1E2A3A);
+
+/// A small piece of ECG paper with ~2.4s of lead II: pink 1mm/5mm-style
+/// grid, dark trace, auto-scaled to the thumbnail. Was a fixed-scale
+/// yellow-on-black trace that got clipped into a flat, scribbled block.
 class _MiniTracePainter extends CustomPainter {
   _MiniTracePainter(this.samples);
   final List<double> samples;
 
+  /// Samples drawn: ~2.4s at the stored 50Hz chart rate, about 2-3 beats.
+  static const _window = 120;
+
   @override
   void paint(Canvas canvas, Size size) {
-    if (samples.isEmpty) return;
-    final paint = Paint()
-      ..color = AppColors.monitorTrace
-      ..strokeWidth = 1.4
-      ..style = PaintingStyle.stroke;
+    _paintGrid(canvas, size);
+    if (samples.length < 2) {
+      final flat = Paint()
+        ..color = _trace.withValues(alpha: 0.35)
+        ..strokeWidth = 1.2;
+      canvas.drawLine(Offset(4, size.height * 0.6), Offset(size.width - 4, size.height * 0.6), flat);
+      return;
+    }
+
+    // Take the stretch from the middle of the recording: the very start
+    // and end often carry start-up or electrode-handling artefacts.
+    final n = samples.length < _window ? samples.length : _window;
+    final from = (samples.length - n) ~/ 2;
+    final window = samples.sublist(from, from + n);
+
+    // Baseline = median; scale so the bigger deflections (98th percentile,
+    // so one spike can't flatten everything else) fill most of the height.
+    final sorted = [...window]..sort();
+    final median = sorted[sorted.length ~/ 2];
+    final deviations = window.map((v) => (v - median).abs()).toList()..sort();
+    var spread = deviations[((deviations.length - 1) * 0.98).round()];
+    if (spread <= 0) spread = 1;
+
+    const padY = 5.0;
+    final baseline = size.height * 0.6; // more room above for R waves
+    final up = baseline - padY;
+    final down = size.height - padY - baseline;
+    final scale = up / spread;
+
     final path = Path();
-    final window = samples.length > 60 ? samples.sublist(samples.length - 60) : samples;
-    final dx = size.width / window.length;
-    final midY = size.height / 2;
-    for (var i = 0; i < window.length; i++) {
-      final x = i * dx;
-      final y = midY - (window[i] * 8).clamp(-midY, midY);
+    final dx = (size.width - 6) / (n - 1);
+    for (var i = 0; i < n; i++) {
+      final x = 3 + i * dx;
+      final y = baseline - ((window[i] - median) * scale).clamp(-down, up);
       if (i == 0) {
         path.moveTo(x, y);
       } else {
         path.lineTo(x, y);
       }
     }
-    canvas.drawPath(path, paint);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = _trace
+        ..strokeWidth = 1.3
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeCap = StrokeCap.round
+        ..isAntiAlias = true,
+    );
+  }
+
+  void _paintGrid(Canvas canvas, Size size) {
+    const step = 4.0;
+    final minor = Paint()
+      ..color = _gridMinor
+      ..strokeWidth = 0.5;
+    final major = Paint()
+      ..color = _gridMajor.withValues(alpha: 0.55)
+      ..strokeWidth = 0.7;
+    var i = 0;
+    for (var x = 0.0; x <= size.width; x += step, i++) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), i % 5 == 0 ? major : minor);
+    }
+    i = 0;
+    for (var y = 0.0; y <= size.height; y += step, i++) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), i % 5 == 0 ? major : minor);
+    }
   }
 
   @override
